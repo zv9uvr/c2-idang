@@ -1,0 +1,16 @@
+# 악성코드 원본·덤프·복원 본체는 절대 올리지 않음 (해시만 README/IOC에 기재)
+*.exe
+*.dll
+*.bin
+*.dmp
+*.raw
+*.zip
+*.7z
+targets_all.h
+seed_ks.h
+egg_meta.json
+sweep_all.txt
+sweep_all.log
+seed.txt
+seed.log
+__pycache__/
