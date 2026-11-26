@@ -1,50 +1,52 @@
-# 동적 분석 기록 — 영역 1차 키 `ctx+0x374` 추출 (2026-11-27 02:35~03:02)
+# Dynamic Analysis Log - Extracting the Primary Region Key `ctx+0x374` (2026-11-27 02:35-03:02 KST)
 
-## 왜 동적으로 갔나
-- 마커 영역을 여는 1차 키 `ctx+0x374`를 **쓰는 코드를 정적으로 끝내 못 찾음** (가설 6~27: 테이블 조합 52만 개, 파일 속 20B, 0 키, 간접 쓰기, 초기화 경로 egg 등 전부 기각)
-- 에뮬레이션(speakeasy)은 진입점부터 실행은 되지만, 두 번째 API 해석(`0x2bd20`, `ctx+0x724` 경로 = ntdll 복사본 사용 추정)에서 주소 0을 받아 정지 → 에뮬레이터에 진짜 ntdll 파일이 없어서 생기는 문제라 한 곳을 고쳐도 계속 막힐 것으로 판단
-- 예전에 디버거를 붙이면 바로 꺼졌던 건 **1·2겹 로더의 안티디버깅** 때문 → **3겹 본체만 메모리에 올려 진입점부터 실행**하면 그 로더들을 건너뛸 수 있음
-- 본체 안의 안티분석 검사 4종(경로·컴퓨터 이름·사용자 이름·DLL)은 정적 분석상 **플래그만 세우고 종료하지 않음**
+**English** | [한국어](dynamic_key_extraction.ko.md)
 
-## 환경 준비
-| 단계 | 내용 |
+## Why go dynamic
+- The code that **writes** the primary key `ctx+0x374`, which opens the marker regions, was never found statically (hypotheses 6-27: 520k table combinations, every 20 B window in the file, zero key, indirect writes, eggs on the init path, all rejected)
+- Emulation (speakeasy) runs from the entry point but stops at the second API resolution (`0x2bd20`, the `ctx+0x724` path, which likely uses a copy of ntdll) because it receives address 0. The emulator has no real ntdll on disk, so patching one spot would only lead to the next failure
+- Earlier, attaching a debugger killed the process immediately because of **anti-debugging in loader layers 1 and 2** → **loading only the layer-3 payload into memory and running it from an entry point** skips those loaders
+- Static analysis showed that the four anti-analysis checks inside the payload (path, computer name, user name, DLLs) **only set a flag and do not exit**
+
+## Environment
+| Step | Details |
 |---|---|
-| 스냅샷 | 실행 전 VM1 스냅샷 |
-| 네트워크 | Internal Network `intnet1`(인터넷 차단), VM1·VM2만 통신 |
-| 클립보드 | Host → Guest만, 드래그 앤 드롭 비활성 |
-| 파일 전달 | VM2(`172.16.1.1`)에서 `python3 -m http.server 8000` → VM1 PowerShell `Invoke-WebRequest http://172.16.1.1:8000/stage5.bin -OutFile C:\Users\Public\stage5.bin` → SHA256 확인 |
-| 도구 | BlobRunner(32비트), x32dbg |
+| Snapshot | VM1 snapshot taken before execution |
+| Network | Internal Network `intnet1` (no internet), VM1 and VM2 only |
+| Clipboard | Host → Guest only, drag and drop disabled |
+| File transfer | `python3 -m http.server 8000` on VM2 (`172.16.1.1`) → VM1 PowerShell `Invoke-WebRequest http://172.16.1.1:8000/stage5.bin -OutFile C:\Users\Public\stage5.bin` → SHA256 checked |
+| Tools | BlobRunner (32-bit), x32dbg |
 
-## 실행 방법
+## Procedure
 ```
 blobrunner.exe C:\Users\Public\stage5.bin --offset 0x2c7ff
 ```
-- `0x2c7ff` = 영역 ②를 여는 진입점(호출자 없는 스레드형 함수: ctx 0 초기화 → `0x4770` 초기화 → `0x27430` 영역 ② 열기)
-- BlobRunner가 Base 주소를 출력하고 키 입력을 기다림 → x32dbg `File → Attach` → 브레이크포인트 설정 → `F9` → BlobRunner 창에서 키 입력
-- BP 주소 = BlobRunner가 출력한 base + 오프셋 (실행할 때마다 base가 바뀜: `0xcc0000`, `0xa50000`, `0xcb0000` …)
+- `0x2c7ff` = entry point that opens region ② (thread-style function with no callers: zero ctx → init `0x4770` → open region ② via `0x27430`)
+- BlobRunner prints the base address and waits for a key → x32dbg `File → Attach` → set breakpoints → `F9` → press a key in the BlobRunner window
+- Breakpoint address = base printed by BlobRunner + offset (the base changes every run: `0xcc0000`, `0xa50000`, `0xcb0000`, ...)
 
-## 시도 기록
-| 차수 | base | BP | 결과 | 판단 |
+## Attempts
+| # | Base | Breakpoint | Result | Conclusion |
 |---|---|---|---|---|
-| 0 | `0xcc0000` | 예시값을 그대로 입력 | `memread` 오류 | 실제 base로 다시 걸어야 함 |
-| 1 | `0xcc0000` | `+13850`, `+16b73`, `+2683d` | **`+0x13672` 크래시** (`0xC0000005`), 그 위치 코드가 `iretd`·`salc` 등 쓰레기 | 영역 ② 여는 함수 `0x13660` 안이 덜 풀린 상태로 실행됨 |
-| 2 | `0xa50000` | `+477d`(초기화 `0x148c0` 직후) | `[esi+0x71c]` = base(정상) → 이후 다시 `+0x13672` 크래시 | **가설 "안티분석 감지로 `ctx+0x71c`가 덮여 egg 키가 망가진다" 기각** |
-| 3 | `0xcb0000` | `+27474`(egg 열기 `call 0x18e0` 직전) | `F8` 후 `+0x13660` = `55 8B EC 81 EC 08 02 00 00 53 56 57 90 90 90 90 …`, EAX=1 | **egg는 정상으로 풀림** → 크래시는 그 뒤 실행 중 문제였음 |
-| 3 계속 | `0xcb0000` | `+13850` | **정지 성공**. `lea edx,[esi+0x374]` 직전 | ↓ |
+| 0 | `0xcc0000` | Example address entered as-is | `memread` error | Must use the actual base |
+| 1 | `0xcc0000` | `+13850`, `+16b73`, `+2683d` | **Crash at `+0x13672`** (`0xC0000005`); code there is garbage (`iretd`, `salc`, ...) | Region ② opener `0x13660` ran while still partly encrypted |
+| 2 | `0xa50000` | `+477d` (right after init `0x148c0`) | `[esi+0x71c]` = base (normal) → crash at `+0x13672` again | **Rejected the hypothesis "anti-analysis detection overwrites `ctx+0x71c` and corrupts the egg key"** |
+| 3 | `0xcb0000` | `+27474` (just before the egg call `call 0x18e0`) | After `F8`, `+0x13660` = `55 8B EC 81 EC 08 02 00 00 53 56 57 90 90 90 90 ...`, EAX=1 | **The egg decrypts correctly** → the crash happens later during execution |
+| 3 (cont.) | `0xcb0000` | `+13850` | **Stopped successfully** just before `lea edx,[esi+0x374]` | ↓ |
 
-## 결과
+## Result
 ```
 [esi+0x374] = 3D A3 D1 51 23 67 62 4F 5D 66 A0 21 80 6C 7A 0E 8C 10 7E 79
 ```
-- 정지 시점 레지스터가 정적 분석과 일치: **EAX = `0x1D7375C8`(영역 ② 끝 마커)**, **EBX = `0x1302F`(영역 ② 시작 오프셋)**, ECX = 이미지 base
-- 정적 검증(`scripts/2_region/kt.py`): 이 키 → 2차 키(시작 마커 + 0×16) 순서로 영역 ② 복호화 → `55 8b ec | 81 ec 9c 0a 00 00 | 53 56 | 90×6` = **정상 함수 시작**. 다른 순서는 쓰레기
+- Registers at the breakpoint match static analysis: **EAX = `0x1D7375C8` (region ② end marker)**, **EBX = `0x1302F` (region ② start offset)**, ECX = image base
+- Static verification (`scripts/2_region/kt.py`): decrypting region ② with this key and then the secondary key (start marker + 16 zero bytes) yields `55 8b ec | 81 ec 9c 0a 00 00 | 53 56 | 90×6` = **a valid function prologue**. Any other order yields garbage
 
-## 그 뒤
-- 이 키 하나로 영역 ①·②·A~H **10개 전부** 해제 (모든 영역 = 1차 키 `ctx+0x374` → 2차 고정 키)
-- 영역 ② 안 함수 `0x13030`을 실행 중에 덤프하려고 `+0x13041`에 BP를 걸었으나 **프로세스가 정상 종료** → 진입점 `0x2c7ff`는 영역만 열고 리턴하며 BlobRunner는 셸코드가 끝나면 프로세스를 끝냄 → 이후 정적(egg 스윕)으로 해제
+## Afterwards
+- This single key opened **all 10 regions** (①, ②, A-H); every region uses primary key `ctx+0x374` → fixed secondary key
+- A breakpoint at `+0x13041` to dump function `0x13030` inside region ② at runtime ended with **normal process exit**: entry `0x2c7ff` only opens the region and returns, and BlobRunner exits when the shellcode returns → the function was later opened statically (egg sweep)
 
-## 배운 점
-- **"전체 실행"이 막혀도 "부분 실행"은 가능하다**: 다단계 로더의 안티디버깅은 바깥 겹에 있으므로, 복원한 내부 본체를 셸코드 러너로 원하는 진입점부터 실행하면 우회됨
-- **동적은 값 하나만, 검증은 정적으로**: 동적으로 얻은 키를 그대로 믿지 않고, 정적 복호화 결과(함수 프롤로그)로 확인
-- **추측보다 관찰**: 크래시 원인을 "안티분석 감지"로 추측했지만, 값과 egg 해제 결과를 직접 봐서 기각
-- 남은 한계: 키를 **쓰는** 코드 위치는 미확인 (`ctx+0x374`에 하드웨어 쓰기 BP로 확인 가능)
+## Lessons
+- **When full execution is blocked, partial execution may still work**: the anti-debugging lives in the outer layers, so running the recovered inner payload from a chosen entry point with a shellcode runner bypasses it
+- **Take one value dynamically, verify it statically**: the dynamically obtained key was trusted only after static decryption produced a valid prologue
+- **Observe rather than guess**: the crash was first blamed on anti-analysis detection, but checking the actual value and the egg result rejected that idea
+- Remaining gap: the code that **writes** the key is still unidentified (a hardware write breakpoint on `ctx+0x374` would find it)

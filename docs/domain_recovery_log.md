@@ -1,176 +1,178 @@
-# C2 도메인 복원 — 가설·결과 로그 (2026-11-27 01:00 ~ 05:15)
+# C2 Domain Recovery - Hypothesis and Result Log (2026-11-27 01:00-05:15 KST)
 
-## ✅ 최종 결과
-- **진짜 C2: `www[.]jts6831897[.]casa`** (05:00) — 정적 복호화, 공개 위협 인텔·선행연구 미보고, WHOIS 2026-07-06 등록(캠페인 3개월 전, 프라이버시 보호)
-- **미끼 도메인 64개 전부 정적 복호화** (04:45) — 41번 = `sednin.top`으로 검증, 공유 키 seed `0x80127ef0`
-- 결과·WHOIS·ThreatFox 제보 문안: [`claude/C2_도메인_64개_복원결과.md`] / IOC 분류: [`claude/IOC_초안_C2_IDAng.md`]
-- 시간표: 01:00 "자 드가자" → 02:58 영역 1차 키 → 03:48 영역 10개 → 03:52 공유 키 구조 → 04:44 seed → 04:45 미끼 64개 → 05:00 진짜 C2 → 05:15 WHOIS 확인
+**English** | [한국어](domain_recovery_log.ko.md)
 
-목표였던 것: 도메인 키·공유 키는 **마커 영역**(egg와 다른 두 번째 보호) 안의 코드가 만든다(선행연구 §5.5~5.7). → 마커 영역을 차례로 열어 키 생성 코드를 찾는다.
+## ✅ Final Results
+- **Real C2: `www[.]jts6831897[.]casa`** (05:00) - static decryption; not reported in public threat intel or prior research; WHOIS created 2026-07-06 (3 months before the campaign, privacy-protected)
+- **All 64 decoy domains decrypted statically** (04:45) - verified by slot 41 = `sednin.top`; shared-key seed `0x80127ef0`
+- Timeline: 01:00 start → 02:58 primary region key → 03:48 10 regions open → 03:52 shared-key structure → 04:44 seed → 04:45 64 decoys → 05:00 real C2 → 05:15 WHOIS check
 
-파일 흐름(VM2): `stage5.bin`(원본, sha256 `ca7ad313d0f4cff4…`, 0x43000 B) → `s7.bin`(egg 33개 + C2 디코더) → `s8.bin`(스윕·상수로 egg 27개 추가) → `s9.bin`(영역 ②) → `s10.bin`(영역 ①·A·B·C) → `s11.bin`(`~/s10w`, 영역 안 egg A·B·C·②) → `s12.bin`(`ropen.py`: 영역 D·E·F·G·H) → `s13.bin`(`~/s12w`, 영역 안 egg E·G·H) → `s14.bin`
+Goal: the domain key and the shared key are built by code inside the **marker regions** (a second protection, separate from eggs; prior research §5.5-5.7). → Open the marker regions one by one and find the key-generation code.
 
----
-
-## 🧭 전체 흐름 한눈에 (어떻게 찾았나)
-
-1. **마커 베이스 찾기 (01:00~02:00)** — 선행연구 마커 값이 우리 빌드에 하나도 없음 → "코드 속 가까운 상수 2개의 XOR = 파일 dword이고 그 앞뒤 엔트로피가 급변" 조건으로 직접 탐색 → `0xfee8405a` 발견, 영역 ①·② 위치 확정
-2. **영역 여는 구조 해석** — 여는 함수가 `0x12ea0`을 두 번 부름: 1차 키 `ctx+0x374` → 2차 키. 1차 키를 쓰는 코드는 어디에도 안 보임
-3. **1차 키 정적 탐색 실패 → 소거법 (가설 6~27)** — 키 테이블 조합 52만 개, 파일 속 20B 전부, 0 키, 간접 쓰기, 초기화 경로 egg 등 전부 기각. 그 과정에서 egg 53개 동시 2³² 탐색기, egg 마스크 정적 도출법, 진입점·초기화 사슬, 안티분석 5종을 확보
-4. **에뮬레이션 → 실제 실행으로 전환 (02:30~02:58)** — speakeasy는 API 해석(ntdll 복사본 경로)에서 멈춤 → VM1에서 **BlobRunner로 3겹 본체만 진입점 `0x2c7ff`부터 실행**(1·2겹 안티디버깅 우회) → x32dbg `+0x13850`에서 `[esi+0x374]` 덤프 → **1차 키 확보**, 정적 복호화로 검증
-5. **영역 사슬 해제 (03:00~03:48)** — 영역 ② 안 코드가 A·B·C를 열고, 그 안이 다시 G·D·E·F·H를 여는 사슬. 규칙 = 1차 키 → 2차 고정 키. 손으로 읽다가 **`ropen.py`로 자동화**(버그 3개 수정). 영역 안에 egg가 한 번 더 있는 2중 보호도 egg 탐색 재실행으로 해제 → **영역 10개 해제**
-6. **도메인 디코더 구조 (03:20~03:52)** — `0x1b00`(디코더)는 3층까지만 하고 Base64로 다시 내보냄 → 영역 E·H에서 그 결과를 받아 `ctx+0x3F3B` 키로 마지막 복호화하는 코드 발견 → 영역 H에서 공유 키 = **테이블 5 dword ^ 런타임 seed** 구조 확인
-7. **seed 전수 탐색 (03:54~04:44)** — 슬롯 41 = `sednin.top`(선행연구 빌드와 경로·길이 일치) 알려진 평문으로 목표 키스트림 10B → OpenMP C로 2³² 전수 → `0x80127ef0`
-8. **미끼 64개 복호 (04:45)** — `dom_final.py 0x80127ef0` → 64개 전부 도메인, 41번 `sednin.top` 일치
-9. **진짜 C2 (04:51~05:00)** — 문자열 함수 `0x8750` 호출처 중 슬롯이 아닌 것을 전부 복호화 → `0x87e0`의 Base64 문자열 발견 → 영역 A에서 1차 키(코드에 박힌 테이블·상수) 확인, 1차만으로는 바이너리 → `ctx+0x298c` 사용처 추적 → 영역 H에서 2차 키 발견 → **`www[.]jts6831897[.]casa`**. 영역 H가 6번 슬롯에 바꿔 끼우는 것도 확인
-10. **교차 확인 (05:04~05:15)** — ThreatFox·URLhaus·VirusTotal·웹·선행연구 모두 없음, WHOIS 2026-07-06 등록(Dynadot 프라이버시 보호, 네임서버 `dnsip.com`)
+File chain (VM2): `stage5.bin` (original, sha256 `ca7ad313d0f4cff4...`, 0x43000 B) → `s7.bin` (33 eggs + C2 decoder) → `s8.bin` (27 more eggs via sweep and constants) → `s9.bin` (region ②) → `s10.bin` (regions ①, A, B, C) → `s11.bin` (`~/s10w`, eggs inside A, B, C, ②) → `s12.bin` (`ropen.py`: regions D, E, F, G, H) → `s13.bin` (`~/s12w`, eggs inside E, G, H) → `s14.bin`
 
 ---
 
-## 🧅 보호 겹(layer)별 해제 방법·스크립트 메모 (재현용)
+## 🧭 Overview (how it was found)
 
-| 겹 | 보호 방식 | 해제 방법 | 스크립트 (VM2) | 입력 → 출력 |
+1. **Finding the marker base (01:00-02:00)** - none of the prior research's marker values exist in this build → searched directly with the condition "XOR of two nearby code constants equals a file dword, and entropy changes sharply around it" → found `0xfee8405a`, located regions ① and ②
+2. **Understanding how regions are opened** - the opener calls `0x12ea0` twice: primary key `ctx+0x374` → secondary key. No code writing the primary key was visible
+3. **Static search for the primary key fails → elimination (hypotheses 6-27)** - 520k key-table combinations, every 20 B window in the file, zero key, indirect writes, eggs on the init path: all rejected. Along the way: a joint 2³² search over 53 eggs, a static egg-mask derivation method, the entry/init call chain, and 5 anti-analysis techniques
+4. **From emulation to real execution (02:30-02:58)** - speakeasy stopped at API resolution (ntdll copy path) → on VM1, **ran only the layer-3 payload from entry `0x2c7ff` with BlobRunner** (bypassing layer 1/2 anti-debugging) → dumped `[esi+0x374]` at x32dbg `+0x13850` → **primary key obtained**, verified by static decryption
+5. **Unrolling the region chain (03:00-03:48)** - code in region ② opens A, B and C, which in turn open G, D, E, F and H. Rule = primary key → fixed secondary key. Moved from manual reading to **automation with `ropen.py`** (3 bugs fixed). The second protection layer (eggs inside regions) was removed by rerunning the egg search → **10 regions opened**
+6. **Domain decoder structure (03:20-03:52)** - `0x1b00` (decoder) only handles 3 layers and re-encodes to Base64 → found code in regions E and H that takes this result and does the final decryption with key `ctx+0x3F3B` → in region H, shared key = **5 table dwords ^ runtime seed**
+7. **Exhaustive seed search (03:54-04:44)** - known plaintext slot 41 = `sednin.top` (path and length match the prior-research build) gives a 10 B target keystream → full 2³² search in OpenMP C → `0x80127ef0`
+8. **Decrypting the 64 decoys (04:45)** - `dom_final.py 0x80127ef0` → all 64 are domains, slot 41 = `sednin.top`
+9. **Real C2 (04:51-05:00)** - decrypted every call site of string function `0x8750` that is not a slot → found a Base64 string at `0x87e0` → region A holds the first key (table and constants embedded in code), but the first stage alone gives binary → traced uses of `ctx+0x298c` → found the second key in region H → **`www[.]jts6831897[.]casa`**. Also confirmed that region H swaps it into slot 6
+10. **Cross-checks (05:04-05:15)** - not found in ThreatFox, URLhaus, VirusTotal, the web or prior research; WHOIS created 2026-07-06 (Dynadot privacy, name servers `dnsip.com`)
+
+---
+
+## 🧅 How Each Layer Was Removed (for reproduction)
+
+| Layer | Protection | Removal method | Scripts (VM2) | Input → output |
 |---|---|---|---|---|
-| 0 | .NET 로더 → 네이티브 로더 → 본체 (3겹 패킹) | 동적 언패킹(x32dbg + pe-sieve), 2겹 정적 복호화 | (이전 단계) | 샘플 → `stage5.bin` |
-| 1 | **egg** (함수 본문 암호화, 6B 시작·끝 표식, 키 = `0x1150` 테이블 ^ 런타임 마스크) | ① 2³² 마스크 동시 탐색: 포장 함수 프레임의 6B 창 → 목표 키스트림 버킷 색인 → OpenMP C 스윕 ② **정적 도출**: 포장 함수·호출자 함수의 상수 조합(단일 + 쌍 XOR)을 마스크 후보로 시험 | `egg_prep_all.py <img>` → `sweep_all.c`(`gcc -O2 -fopenmp`, `nohup ./sweep_all > sweep_all.txt 2> sweep_all.log &`) / `egg_try_all.py` → `egg_apply_all.py` | `s7`→`s8`, `s10`→`s11`, `s12`→`s13` |
-| 2 | **마커 영역** (시작·끝 마커 = `0xfee8405a` ^ 상수, 데이터 = 차분→RC4→차분) | ① 마커 탐색 ② 여는 함수: `0x12ea0`을 **1차 키 `ctx+0x374` → 2차 키(5 dword ^ 상수, 영역 ②만 시작 마커+0)** 순서로 2회 ③ 1차 키는 동적 추출 | `mk3.py`, `cx.py`, `kt.py`, `rtest3.py`, `rapply.py` | `s8`→`s9`→`s10` |
-| 2-자동 | 위와 같음 (영역 D 이후) | `call 0x12ea0`을 E8 rel32 바이트 패턴으로 모두 찾음 → 맞물리는 시작점부터 재디스어셈블 → 앞 12개 명령에 `push 1`이면 2차 호출 → 즉시값 바이트 맵·XOR 상수·마커 상수 수집 → 키 주소의 20B ^ XOR 상수 = 2차 키 → 마커 후보 쌍 전부 시험, `81 ec`/`83 ec`이면 적용. 빠진 키 바이트 1개는 256 전수 | `ropen.py <in> <out>` | `s11`→`s12` |
-| 2-키 | 1차 키 `ctx+0x374` (실행 중 생성) | VM1 **BlobRunner**(`--offset 0x2c7ff`) → x32dbg attach → `base+0x13850` BP → `dump esi+374` | BlobRunner, x32dbg | `3da3d151 2367624f 5d66a021 806c7a0e 8c107e79` |
-| 3 | **영역 안 egg** | `egg_prep_all.py`의 "`90×6`이면 이미 열림" 제외 조건 때문에 빠짐 → 대상 강제 포함 + 해제된 파일 기준으로 스윕 재시작(잠긴 파일 기준 스윕은 원리상 불가) | `egg_prep_all.py`(수정), `egg_try_all.py`, `sweep_all.c` | A `0xadf4b9d0`, B `0x2e319454`, E `0x824ae9de`, G `0x2d1bfe38`, H `0x4dc0a822`(상수) / C `0x00e14b98`, ② `0x209e9894`(스윕) |
-| 4 | **미끼 1층**: 슬롯 함수 64개가 24B 상수를 `0x8750`으로 복호화 | 키 = `0x1220` 테이블(5 dword ^ `0xf0201238`, 바이트 ^`0x4c`) ^ 슬롯별 `bl` | `dom_dec.py`(슬롯 표), `dom_dec3.py` | → Base64 텍스트 ✅ |
-| 5 | **2층**: Base64 (`0x15580`, 역변환 표 ^`0x5d`) | 표준 Base64 디코드 | `dom_dec3.py` | → 암호 바이트 ✅ |
-| 6 | **3층**: `0x1b00`, 키 = `ctx+0x3F20` ^ n | `ctx+0x3F20` = `0x13b0` 테이블(5 dword ^ `0x82502b5c`) → `0x1110(ptr, 0xfa)` = `7aba6745 6879c49a 63dcea82 de0ea0b7 7dbd3362` | `dom_dec3.py` | ✅ |
-| 7 | **4층(공유 키)**: 영역 E·H가 `0x28050` 결과를 Base64 디코드 → `ctx+0x3F3B`로 복호 | `ctx+0x3F3B` = `9446495f 9580140f dd851bf9 627f9296 e43fc7f7` ^ seed(`[[ctx+0xb18]+0x2570]`, 런타임) → **seed `0x80127ef0`** | `seed_prep.py` → `seed.c` → `dom_final.py <seed>` | **미끼 64개** ✅ |
-| 8 | **진짜 C2**: `0x87e0` Base64 문자열 → 영역 A 키 → 영역 H 키 | A: `0x1350` 테이블(5 dword ^ `0x71e949ae`) ^ `0x95` ^ dword `0xd5489348` ^ `0x21` / H: `0x12f0` 테이블 ^ `0x86` | `realc2.py`(후보 문자열), `rc3.py`(복호) | **`www[.]jts6831897[.]casa`** ✅ |
+| 0 | .NET loader → native loader → payload (3-layer packing) | Dynamic unpacking (x32dbg + pe-sieve), static decryption of layer 2 | (earlier stages) | sample → `stage5.bin` |
+| 1 | **Eggs** (function bodies encrypted, 6 B start/end markers, key = `0x1150` table ^ runtime mask) | (1) Joint 2³² mask search: 6 B windows from wrapper frames → bucket index of target keystreams → OpenMP C sweep (2) **Static derivation**: try constant combinations (single + pairwise XOR) from wrapper and caller functions as mask candidates | `egg_prep_all.py <img>` → `sweep_all.c` (`gcc -O2 -fopenmp`, `nohup ./sweep_all > sweep_all.txt 2> sweep_all.log &`) / `egg_try_all.py` → `egg_apply_all.py` | `s7`→`s8`, `s10`→`s11`, `s12`→`s13` |
+| 2 | **Marker regions** (start/end markers = `0xfee8405a` ^ constant; data = delta → RC4 → delta) | (1) Marker search (2) Opener calls `0x12ea0` twice: **primary key `ctx+0x374` → secondary key (5 dwords ^ constant; for region ② only, start marker + zeros)** (3) Primary key extracted dynamically | `mk3.py`, `cx.py`, `kt.py`, `rtest3.py`, `rapply.py` | `s8`→`s9`→`s10` |
+| 2-auto | Same as above (region D onward) | Find every `call 0x12ea0` by E8 rel32 byte pattern → re-disassemble from an aligned start → a `push 1` within the previous 12 instructions marks the 2nd call → collect immediate byte map, XOR constant and marker constants → 20 B at the key address ^ XOR constant = secondary key → try every marker pair and apply when output starts with `81 ec`/`83 ec`. A single missing key byte is brute-forced (256) | `ropen.py <in> <out>` | `s11`→`s12` |
+| 2-key | Primary key `ctx+0x374` (built at runtime) | VM1 **BlobRunner** (`--offset 0x2c7ff`) → attach x32dbg → BP at `base+0x13850` → `dump esi+374` | BlobRunner, x32dbg | `3da3d151 2367624f 5d66a021 806c7a0e 8c107e79` |
+| 3 | **Eggs inside regions** | Missed because `egg_prep_all.py` skipped targets that already looked open (`90×6`) → force-include those targets and restart the sweep on the decrypted file (a sweep on the locked file cannot work) | `egg_prep_all.py` (modified), `egg_try_all.py`, `sweep_all.c` | A `0xadf4b9d0`, B `0x2e319454`, E `0x824ae9de`, G `0x2d1bfe38`, H `0x4dc0a822` (constants) / C `0x00e14b98`, ② `0x209e9894` (sweep) |
+| 4 | **Decoy layer 1**: 64 slot functions decrypt a 24 B constant with `0x8750` | Key = `0x1220` table (5 dwords ^ `0xf0201238`, bytes ^ `0x4c`) ^ per-slot `bl` | `dom_dec.py` (slot table), `dom_dec3.py` | → Base64 text ✅ |
+| 5 | **Layer 2**: Base64 (`0x15580`, reverse table ^ `0x5d`) | Standard Base64 decode | `dom_dec3.py` | → ciphertext bytes ✅ |
+| 6 | **Layer 3**: `0x1b00`, key = `ctx+0x3F20` ^ n | `ctx+0x3F20` = `0x13b0` table (5 dwords ^ `0x82502b5c`) → `0x1110(ptr, 0xfa)` = `7aba6745 6879c49a 63dcea82 de0ea0b7 7dbd3362` | `dom_dec3.py` | ✅ |
+| 7 | **Layer 4 (shared key)**: regions E and H Base64-decode the `0x28050` output → decrypt with `ctx+0x3F3B` | `ctx+0x3F3B` = `9446495f 9580140f dd851bf9 627f9296 e43fc7f7` ^ seed (`[[ctx+0xb18]+0x2570]`, runtime) → **seed `0x80127ef0`** | `seed_prep.py` → `seed.c` → `dom_final.py <seed>` | **64 decoys** ✅ |
+| 8 | **Real C2**: Base64 string `0x87e0` → region A key → region H key | A: `0x1350` table (5 dwords ^ `0x71e949ae`) ^ `0x95` ^ dword `0xd5489348` ^ `0x21` / H: `0x12f0` table ^ `0x86` | `realc2.py` (candidate strings), `rc3.py` (decryption) | **`www[.]jts6831897[.]casa`** ✅ |
 
 ---
 
-## 🔑 핵심 돌파 1 (02:58) — 영역 1차 키 확보
+## 🔑 Breakthrough 1 (02:58) - Primary region key
 ```
 ctx+0x374 = 3D A3 D1 51 23 67 62 4F 5D 66 A0 21 80 6C 7A 0E 8C 10 7E 79
 ```
-- VM1(FLARE, intnet1 격리) BlobRunner로 `stage5.bin`만 실행 → x32dbg `base+0x13850` 정지 → `[esi+0x374]` 덤프
-- 1차 시도는 `+0x13672` 크래시 → "안티분석 감지로 `ctx+0x71c` 손상" 가설 → `+0x477d`에서 확인해 보니 정상 → 기각. egg 열기(`+0x27474`) 전후를 직접 봐서 egg는 정상으로 풀리는 것 확인 → 3차 시도에 키 획득
-- 정지 시점 레지스터가 정적 분석과 일치(EAX=영역 ② 끝 마커, EBX=영역 ② 시작), `kt.py` 정적 검증 성공
+- On VM1 (FLARE, isolated on intnet1), ran only `stage5.bin` with BlobRunner → stopped at x32dbg `base+0x13850` → dumped `[esi+0x374]`
+- First attempt crashed at `+0x13672` → hypothesis "anti-analysis detection corrupts `ctx+0x71c`" → checked at `+0x477d`, value was normal → rejected. Watching the egg call (`+0x27474`) showed the egg decrypts correctly → key obtained on the third attempt
+- Registers at the breakpoint match static analysis (EAX = region ② end marker, EBX = region ② start); `kt.py` static verification succeeded
+- Details: [`dynamic_key_extraction.md`](dynamic_key_extraction.md)
 
-## 🔓 핵심 돌파 2 (03:00~03:48) — 영역 사슬 해제
-| 영역 | 위치 | 여는 곳 / 2차 키 | 결과 |
+## 🔓 Breakthrough 2 (03:00-03:48) - Unrolling the region chain
+| Region | Location | Opener / secondary key | Result |
 |---|---|---|---|
-| ② | `0x1302f`→`0x135e9` | `0x13660` / 시작 마커 + 0×16 | 함수 `0x13030`(내부 egg). **G를 여는 사슬 시작점** |
-| ① | `0xae6f`→`0xb67c` | `0x16850` / `6d84ced2 …` ^ `0x2b66c734` | **junk 미끼 함수** |
-| A | `0x479f`→`0x4d43` | `0x13a5f` / `36ceed83 …` ^ `0x8503f1b8` | 함수 `0x47a0`: **도메인 키 `ctx+0x3F20` 생성, 진짜 C2 1차 복호** |
-| B | `0xeb4f`→`0xf60e` | `0x18aa6` / `b862c82e …` ^ `0x884ce4d0` | 함수 `0xeb50` |
-| C | `0x1633f`→`0x1683a` | `0x13ba1` / `e8eab55b …` ^ `0xa9c16838` | 함수 `0x16340`: **D·E·F·H를 여는 코드** |
-| D | `0x452f`→`0x465d` | `0x16740` / XOR `0x16862640`, 키 인덱스 5 = `0x43` | 함수 `0x4530` |
-| E | `0x5bbf`→`0x5f64` | `0x1682c` / XOR `0x1aa845d2` | 함수 `0x5bc0`: **도메인 마지막 단계** |
-| F | `0x630f`→`0x6c5d` | `0x1659c` / XOR `0x4efb54f0` | 함수 `0x6310` |
-| G | `0x23faf`→`0x2456c` | `0x131f0` / XOR `0x173f0e52` | 함수 `0x23fb0` |
-| H | `0x6caf`→`0x73a1` | `0x16461` / XOR `0x6ff35150` | 함수 `0x6cb0`: **공유 키 생성 + 도메인 마지막 단계 + 진짜 C2 2차 복호·6번 슬롯 교체** |
+| ② | `0x1302f`→`0x135e9` | `0x13660` / start marker + 0×16 | Function `0x13030` (inner egg). **Start of the chain that opens G** |
+| ① | `0xae6f`→`0xb67c` | `0x16850` / `6d84ced2 ...` ^ `0x2b66c734` | **Junk decoy function** |
+| A | `0x479f`→`0x4d43` | `0x13a5f` / `36ceed83 ...` ^ `0x8503f1b8` | Function `0x47a0`: **builds domain key `ctx+0x3F20`, first-stage real C2 decryption** |
+| B | `0xeb4f`→`0xf60e` | `0x18aa6` / `b862c82e ...` ^ `0x884ce4d0` | Function `0xeb50` |
+| C | `0x1633f`→`0x1683a` | `0x13ba1` / `e8eab55b ...` ^ `0xa9c16838` | Function `0x16340`: **code that opens D, E, F, H** |
+| D | `0x452f`→`0x465d` | `0x16740` / XOR `0x16862640`, key index 5 = `0x43` | Function `0x4530` |
+| E | `0x5bbf`→`0x5f64` | `0x1682c` / XOR `0x1aa845d2` | Function `0x5bc0`: **final domain stage** |
+| F | `0x630f`→`0x6c5d` | `0x1659c` / XOR `0x4efb54f0` | Function `0x6310` |
+| G | `0x23faf`→`0x2456c` | `0x131f0` / XOR `0x173f0e52` | Function `0x23fb0` |
+| H | `0x6caf`→`0x73a1` | `0x16461` / XOR `0x6ff35150` | Function `0x6cb0`: **builds the shared key + final domain stage + second-stage real C2 decryption and slot-6 swap** |
 
-## 🌐 핵심 돌파 3·4 (03:20~03:52) — 미끼 도메인 복호 5단계 구조
+## 🌐 Breakthroughs 3 and 4 (03:20-03:52) - 5-stage decoy domain scheme
 ```
-슬롯 n 상수 24B ─(T1220^0x4c^슬롯바이트)→ Base64 → 디코드 ─(ctx+0x3F20 ^ n)→ [0x1b00 출력: Base64] → 디코드 ─(ctx+0x3F3B = T ^ seed)→ 도메인
+slot n constant 24B ─(T1220^0x4c^slot byte)→ Base64 → decode ─(ctx+0x3F20 ^ n)→ [0x1b00 output: Base64] → decode ─(ctx+0x3F3B = T ^ seed)→ domain
 ```
-- `0x1b00(ctx, 출력, n, 모드)`: 모드 `0xde` = 경로(키 `KB` ^ n), 그 외 = 도메인
-- 처음엔 3층 출력을 도메인으로 보고 키를 찾았으나 실패(가설 38~40) → 출력이 다시 Base64 인코딩된다는 점에서 "한 겹 더 있다"고 판단
-- `0x28050`(1b00 포장)의 호출자가 잠긴 코드 안이라 정적으로 거슬러 못 감 → 영역 D~H 안 egg를 열자 **영역 E `0x5dcc/0x5df6`, 영역 H `0x7035/0x7061`에서 호출 발견**
-- `xref8.py 3f3b` → 영역 H `0x6d01~0x6d59`: 즉시값 5 dword ^ `[[esi+0xb18]+0x2570]` → `memcpy(ctx+0x3F3B, …, 0x14)`. `+0x2570`을 쓰는 코드는 안 보임 → 런타임 seed
-- 3층 XOR 바이트 `0xfa`는 `0x1110`이 `mov dl,[ebp+0xc]`(스택 인자)로 읽는 것을 확인해 확정
+- `0x1b00(ctx, out, n, mode)`: mode `0xde` = path (key `KB` ^ n), otherwise = domain
+- At first the layer-3 output was assumed to be the domain and the key search failed (hypotheses 38-40) → because the output is Base64-encoded again, concluded "there is one more layer"
+- The callers of `0x28050` (the `0x1b00` wrapper) were inside locked code and could not be traced statically → opening the eggs inside regions D-H revealed **calls in region E `0x5dcc/0x5df6` and region H `0x7035/0x7061`**
+- `xref8.py 3f3b` → region H `0x6d01-0x6d59`: 5 immediate dwords ^ `[[esi+0xb18]+0x2570]` → `memcpy(ctx+0x3F3B, ..., 0x14)`. No code writes `+0x2570` → runtime seed
+- Layer-3 XOR byte `0xfa` confirmed by seeing `0x1110` read it with `mov dl,[ebp+0xc]` (a stack argument)
 
-## 🎯 핵심 돌파 5 (03:54~04:45) — seed 탐색과 미끼 64개 복호
-- **알려진 평문**: 41번 경로 `/srwn/`과 디코드 길이 10이 선행연구 빌드의 미끼 `sednin.top`과 일치 → 41번 = `sednin.top` 가정
-- 3층까지 푼 41번 바이트 `L3`와 평문으로 목표 RC4 키스트림 10B 계산: `KS = pp(L3) ^ pp⁻¹("sednin.top")` → `seed_ks.h`
-- `seed.c`: seed 0~2³²마다 키 = 테이블 ^ seed → RC4 KSA + 10B 비교(첫 바이트 불일치 시 조기 종료), OpenMP. 1/16 구간당 약 5~6분
-- 사전 점검: 64개 슬롯 디코드 길이 전부 8~21B / 실패 대비로 10B 슬롯 14·43·52번용 목표값도 준비
-- **04:44 `[SEED] 0x80127ef0`** → `dom_final.py` → **64개 전부 도메인, 41번 `sednin.top`** → 가정·키·순서·구조 모두 검증
-- 64개는 **미끼 목록**(정상 사이트 7개 포함) → IOC는 정상 7개 제외 57개를 분류해 기재
+## 🎯 Breakthrough 5 (03:54-04:45) - Seed search and the 64 decoys
+- **Known plaintext**: slot 41 path `/srwn/` and decoded length 10 match the prior-research build's decoy `sednin.top` → assume slot 41 = `sednin.top`
+- Target RC4 keystream (10 B) from slot 41 bytes after layer 3 (`L3`) and the plaintext: `KS = pp(L3) ^ pp⁻¹("sednin.top")` → `seed_ks.h`
+- `seed.c`: for each seed in 0..2³², key = table ^ seed → RC4 KSA + compare 10 B (early exit on the first byte), OpenMP. About 5-6 minutes per 1/16 of the space
+- Pre-checks: decoded lengths of all 64 slots are 8-21 B / as a fallback, targets for the other 10 B slots (14, 43, 52) were prepared
+- **04:44 `[SEED] 0x80127ef0`** → `dom_final.py` → **all 64 are domains, slot 41 = `sednin.top`** → assumption, key, order and structure all verified
+- The 64 entries are a **decoy list** (including 7 legitimate sites) → the IOC file lists the remaining 57 with a classification
 
-## 🏁 핵심 돌파 6 (04:51~05:15) — 진짜 C2
-- **문자열 찾기**: `0x8750` 호출처 중 슬롯 64개 외를 전부 복호화(`realc2.py`, 처음엔 `skipdata` 누락으로 0개 → 수정) → `0x87e0` = `lWJMOnvRTkf2FZmqLRIm0f038A==` (19B)
-- **영역 A** `0x47e9~0x48ca`: 문자열 → Base64 디코드 → 키 = `0x1350` 테이블 ^ `0x95` ^ dword `0xd5489348`(→ `ctx+0x4d14` 저장) ^ `0x21`(로컬) → `0x14c00` 1차 복호 (길이 `0x13`)
-- 1차만으로는 바이너리 → 변형 R1~R5 전부 실패 → "다음 단계 입력"이라고 판단 → `xref8.py 298c`
-- **영역 H** `0x6e18~0x6e57`: `0x12f0` 테이블 ^ `0x86` → `ctx+0x24fc` → `0x14c00` 2차 복호 → **`www[.]jts6831897[.]casa`**
-- 영역 H `0x6d2d`에서 `ctx+0x24f4 = 6`, `0x70f1`에서 슬롯 번호 == 6이면 진짜 C2 사용 → URL `hxxp://www[.]jts6831897[.]casa/jarc/` 추정
-- 교차 확인: ThreatFox·URLhaus·VirusTotal·웹·선행연구 모두 없음 / WHOIS 2026-07-06 등록, 2026-09-04 수정, Dynadot 프라이버시 보호, `dnsip.com` 네임서버 → 신뢰도 75~80
+## 🏁 Breakthrough 6 (04:51-05:15) - Real C2
+- **Finding the string**: decrypted every `0x8750` call site other than the 64 slots (`realc2.py`; first run found 0 because `skipdata` was missing → fixed) → `0x87e0` = `lWJMOnvRTkf2FZmqLRIm0f038A==` (19 B)
+- **Region A** `0x47e9-0x48ca`: string → Base64 decode → key = `0x1350` table ^ `0x95` ^ dword `0xd5489348` (stored at `ctx+0x4d14`) ^ `0x21` (local) → first-stage decryption with `0x14c00` (length `0x13`)
+- First stage alone gives binary → variants R1-R5 all failed → concluded "this is the input to a later stage" → `xref8.py 298c`
+- **Region H** `0x6e18-0x6e57`: `0x12f0` table ^ `0x86` → `ctx+0x24fc` → second-stage decryption with `0x14c00` → **`www[.]jts6831897[.]casa`**
+- Region H sets `ctx+0x24f4 = 6` at `0x6d2d`, and at `0x70f1` uses the real C2 when the slot number == 6 → URL likely `hxxp://www[.]jts6831897[.]casa/jarc/`
+- Cross-checks: absent from ThreatFox, URLhaus, VirusTotal, the web and prior research / WHOIS created 2026-07-06, updated 2026-09-04, Dynadot privacy, `dnsip.com` name servers → confidence 75-80
 
-## 이번 세션 성과 요약
-1. 마커 베이스 `0xfee8405a` 발견 (자체 방법)
-2. 영역 복호화 구조 완전 해석 + 암호 구현 일치 검증
-3. egg 동시 2³² 탐색기 + **egg 마스크 정적 도출법**
-4. 진입점·초기화 호출 사슬 (`0x2c750`/`0x2c7ff` → `0x4770` → `0x148c0` → 영역 열기)
-5. **1차 키 동적 추출 + 정적 검증**
-6. **영역 10개 해제** (①·②·A~H) + **영역 자동 해제기 `ropen.py`**
-7. **미끼 도메인 5단계 구조 복원 + seed 전수 탐색 → 64개 전부 복호**
-8. **진짜 C2 `www[.]jts6831897[.]casa` 복원 — 공개 자료 중 최초**, WHOIS로 캠페인 시기 일치 확인
-9. 안티분석 기법
+## Summary of This Session
+1. Found marker base `0xfee8405a` (own method)
+2. Fully understood region decryption + verified the cipher implementation
+3. Joint 2³² egg search + **static egg-mask derivation**
+4. Entry and init call chain (`0x2c750`/`0x2c7ff` → `0x4770` → `0x148c0` → region opening)
+5. **Primary key extracted dynamically and verified statically**
+6. **10 regions opened** (①, ②, A-H) + **automatic region opener `ropen.py`**
+7. **Recovered the 5-stage decoy scheme + exhaustive seed search → all 64 decrypted**
+8. **Recovered the real C2 `www[.]jts6831897[.]casa` - first in public sources**; WHOIS timing matches the campaign
+9. Anti-analysis techniques
 
-| 함수/위치 | 기법 | 걸리면 |
+| Function / location | Technique | When triggered |
 |---|---|---|
-| `0x13e60` | 실행 경로·모듈 검사 | 분석 환경 플래그 |
-| `0x14260` | 컴퓨터 이름 길이·공백 검사 | `+0x71c = 0x2b97a2` |
-| `0x14330` | 환경변수 `USERNAME` 해시 7개 비교 | `+0x71c = 0x2b97a2` |
-| `0x14500` | 로드된 DLL(PEB) 이름 해시 7개 비교 | `+0x71c = 0x2b97a2` |
-| `0x149b0` | 로드된 DLL 이름 비교 (정상 환경일 때만) | — |
-| 영역 ① | junk 미끼 함수(무의미 루프·불투명 술어·가짜 포인터) | 분석 시간 소모 |
-| 영역 A~H·② | 마커 영역 안 egg 2중 암호화 | 정적 분석 방해 |
-| 여는 코드 | 키 일부 바이트를 레지스터로 채움(D) | 자동 추출 방해 |
-| 도메인 | 5단계 중첩 암호화 + 런타임 seed + 정상 사이트 미끼 섞기 + 진짜 C2를 별도 문자열·키 2개(서로 다른 영역)로 숨겨 실행 중 6번 슬롯에 교체 | 정적 추출·차단 방해 |
-| 전역 | 모듈 주소 base XOR 은닉, 해시 기반 API 해석(ntdll 복사본 경로 추정) | 에뮬레이터·후킹 회피 |
+| `0x13e60` | Execution path and module checks | Analysis-environment flag |
+| `0x14260` | Computer name length and whitespace check | `+0x71c = 0x2b97a2` |
+| `0x14330` | Compares `USERNAME` against 7 hashes | `+0x71c = 0x2b97a2` |
+| `0x14500` | Compares loaded DLL names (PEB) against 7 hashes | `+0x71c = 0x2b97a2` |
+| `0x149b0` | Loaded DLL name check (only in a clean environment) | - |
+| Region ① | Junk decoy function (meaningless loops, opaque predicates, fake pointers) | Wastes analysis time |
+| Regions A-H, ② | Double encryption: eggs inside marker regions | Hinders static analysis |
+| Openers | Some key bytes filled from registers (D) | Hinders automatic extraction |
+| Domains | 5 nested encryption stages + runtime seed + legitimate sites mixed into decoys + real C2 hidden in a separate string with two keys in different regions, swapped into slot 6 at runtime | Hinders static extraction and blocking |
+| Global | Module addresses hidden by XOR with base, hash-based API resolution (likely via an ntdll copy) | Evades emulators and hooks |
 
-10. 새로 밝혀진 기능: Base64 인코더 `0x15410`·디코더 `0x15580`, C2 통신 처리 `0x1fdb0`, 탈취 계정 정리 `0x22430`, 자기 위치 찾기 `0x2c680`, API 해석 `0x2bd20`/`0x23aa0`
+10. Newly identified functions: Base64 encoder `0x15410` and decoder `0x15580`, C2 communication `0x1fdb0`, stolen-credential handling `0x22430`, self-location `0x2c680`, API resolution `0x2bd20`/`0x23aa0`
 
-## 가설·결과 표
+## Hypothesis and Result Table
 
-| # | 가설 | 방법(스크립트) | 결과 | 판단 |
+| # | Hypothesis | Method (script) | Result | Conclusion |
 |---|---|---|---|---|
-| 1 | 마커 = 공통 베이스 XOR 코드 상수 | `region_find.py` | 계산량 폭증 | 너무 넓음 |
-| 2 | 선행연구 마커 값 재사용 | `mk.py` | 0개 | 빌드마다 다름 |
-| 3·4 | xor 상수로 좁힘 / `0x1374aa92` | `rf2.py`, `mk2.py` | 마커 0 | 기각 |
-| 5 | 가까운 상수 쌍 XOR + 엔트로피 급변 | `mk3.py` | **베이스 `0xfee8405a`** | **성공** |
-| 6 | 1차 키 = 테이블 ^ 바이트 | `rg2.py` | 실패 | — |
-| 7 | 여는 코드 직접 해석 | `disf.py` | 1차 키 = `ctx+0x374` | — |
-| 8·9 | `ctx+0x374` 쓰기 코드 / 테이블 호출처 | `xref.py`, `callers.py` | 없음 | 숨김 |
-| 10 | `0x15c0` = 키 생성 | `disf.py` | API 해시 복호 함수 | 기각 |
-| 11·12 | 테이블 27개 ^ 바이트 / 파일 속 20B | `rg3.py`, `win20.c` | 0 | 기각 |
-| 13·14 | 덩어리 채우기 / 간접 호출 | `xr2.py`, `fref.py` | 없음 | — |
-| 15·16 | 데이터 손상 / 구현 차이 | `rg4.py`, `rawdis.py` | 정상·일치 | 기각 |
-| 17 | 2겹 로더 키 | `rg5.py` | 실패 | 기각 |
-| 18 | egg 53개 동시 2³² 탐색 | `egg_prep_all.py`+`sweep_all.c`+`egg_apply_all.py` | 함수 27개 해제 | 방식 검증 |
-| 19~22 | 테이블 조합 519,993개 | `gen_keys.py`+`keytest.c` | 0 | 기각 |
-| 23 | 호출 사슬 역추적 | `upchain.py`, `cx.py` | 진입점 2개 | — |
-| 24·25 | 0 키 / 간접 쓰기 | `zk.py`, `xr3.py` | 실패 | 기각 |
-| 26·27 | egg 마스크 정적 도출 / speakeasy | `egg_try.py`, `egg_try_all.py`, `emu.py` | 마스크 도출 성공, speakeasy는 API 해석에서 정지 | 실제 윈도우로 전환 |
-| 28 | 3겹 본체만 실행해 키 읽기 | BlobRunner + x32dbg | **키 획득** (감지 가설은 기각) | **성공 🔑** |
-| 29 | 영역 ② 안 egg를 s9 기준으로 | `egg_try_s9.py` | 상수 실패, 잠긴 파일 기준 스윕은 원리상 불가 → 재시작 | 부분 |
-| 30 | 영역 ② 안에 다음 영역 여는 코드 | `mk3_s9.py` diff | **영역 A·B·C** | **성공** |
-| 31·32 | A·B·C = 1차+마커 / 고정 키 1회 | `rtest.py`, `rtest2.py` | 실패 | 기각 |
-| 33 | 1차 키 → 고정 키 | `rtest3.py` → `rapply.py` | **①·A·B·C 해제** | **성공** |
-| 34 | 영역 안 egg가 `90×6` 때문에 제외됨 | `egg_prep_all.py` 수정 + 스윕 | **A·B·C·② 해제** | **성공** |
-| 35 | 도메인 관련 오프셋 탐색 | `xref8.py 3f20` | `ctx+0x3F20` 사용처: `0x1b00`, 영역 A | 진행 |
-| 36 | 슬롯 문자열 = 에뮬레이션 출력 | `dom_dec.py`(unicorn) | 바이너리 → 1층 누락 | 수정 |
-| 37 | 슬롯 1층 = `0x1220` 테이블 ^ 슬롯바이트 | `dom_dec3.py` | 바이트 ^`0x4c` 발견 후 **64개 Base64** | **성공** |
-| 38 | 3층 키 = `0x13b0` ^ 임의 바이트 | `dom_dec4.py` | 0/64 | 기각(4층 존재) |
-| 39·40 | 알려진 평문으로 3층/4층 = 테이블·쌍 ^ 바이트 | `kp.py` | 0 | 기각 |
-| 41 | `0x28050` 호출자 추적 | 호출·주소 값 검색 | 잠긴 코드 안 | → #49 |
-| 42 | `0x13030` 해제 → 새 마커 | `mk3_s11.py` diff | 새 마커 4쌍 | 진행 |
-| 43 | 여는 코드 자동 해제 v1 | `ropen.py` v1 | E만. ① 구간을 1차 호출 뒤부터 자름 | 수정 |
-| 44 | v2: 이전 2차 호출 기준 + 마커 쌍 전부 | `ropen.py` v2 | E·G. ② 전체 선형 디스어셈블 어긋남 | 수정 |
-| 45 | v3: E8 rel32 패턴 + 맞물리는 시작점 | `ropen.py` v3 | ③ `push 1`이 9~10개 앞 | 수정 |
-| 46 | `push 1` 범위 12개 | `ropen.py` v3 | **E·F·G·H 해제** | **성공** |
-| 47 | D의 빠진 키 1바이트 256 전수 | `ropen.py` v4 | **D 해제** (`0x43`) | **성공** |
-| 48 | D~H 안 egg (s12 기준 재준비) | `~/s12w` | **E·G·H 상수로 해제** | **성공** |
-| 49 | 열린 코드에서 `call 0x28050` | 호출 검색(s14) | **영역 E·H에서 발견**, `ctx+0x3F3B` 키 사용 | **성공** |
-| 50 | `ctx+0x3F3B` 쓰는 곳 | `xref8.py 3f3b` | 영역 H: 테이블 5 dword ^ 런타임 seed | 구조 확정 |
-| 51 | 3층 XOR 바이트 `0xfa` 가정 | `cx.py 0x1110` | 스택 인자 사용 → 확정 | 확인 |
-| 52 | seed 2³² 전수(41번 = `sednin.top`) | `seed_prep.py` + `seed.c` | **`0x80127ef0`** (04:44) | **성공 🎯** |
-| 53 | seed로 64개 전부 복호 | `dom_final.py 0x80127ef0` | **64/64 도메인, 41번 `sednin.top`** | **성공 ✅** |
-| 54 | 진짜 C2 문자열 = 슬롯이 아닌 `0x8750` 호출처 | `realc2.py` | `skipdata` 누락으로 0개 → 수정 후 **`0x87e0` = `lWJMOnvR…==`** | **성공** |
-| 55 | 진짜 C2 키 = 33종 조합(R1) / 영역 A 키 1회(R2) / ctx·로컬 키 조합(R3) / 바이트·dword 전수(R4) / 암호 변형(R5) | `rc2.py`, `rc3.py` | 전부 바이너리 | 기각 → "다음 단계 입력" 판단 |
-| 56 | `ctx+0x298c`를 이어서 처리하는 곳에 2차 키 | `xref8.py 298c` | **영역 H**: `0x12f0` ^ `0x86` 2차 복호 → **`www[.]jts6831897[.]casa`** (R6), 6번 슬롯 교체 확인 | **성공 🏁** |
-| 57 | 공개 보고 여부·인프라 확인 | ThreatFox·URLhaus·VT·웹·선행연구, ICANN WHOIS | 보고 없음 / 2026-07-06 등록, Dynadot 프라이버시 | 공개 자료 중 최초, 신뢰도 75~80 |
+| 1 | Marker = common base XOR code constant | `region_find.py` | Search space explodes | Too broad |
+| 2 | Reuse prior-research marker values | `mk.py` | 0 | Differs per build |
+| 3, 4 | Narrow by XOR constant / `0x1374aa92` | `rf2.py`, `mk2.py` | 0 markers | Rejected |
+| 5 | XOR of nearby constant pair + sharp entropy change | `mk3.py` | **Base `0xfee8405a`** | **Success** |
+| 6 | Primary key = table ^ byte | `rg2.py` | Failed | - |
+| 7 | Read the opener directly | `disf.py` | Primary key = `ctx+0x374` | - |
+| 8, 9 | Code writing `ctx+0x374` / table callers | `xref.py`, `callers.py` | None | Hidden |
+| 10 | `0x15c0` = key generation | `disf.py` | API hash decryption function | Rejected |
+| 11, 12 | 27 tables ^ byte / any 20 B in the file | `rg3.py`, `win20.c` | 0 | Rejected |
+| 13, 14 | Bulk fill / indirect calls | `xr2.py`, `fref.py` | None | - |
+| 15, 16 | Data corruption / implementation mismatch | `rg4.py`, `rawdis.py` | Normal, matching | Rejected |
+| 17 | Layer-2 loader key | `rg5.py` | Failed | Rejected |
+| 18 | Joint 2³² search over 53 eggs | `egg_prep_all.py` + `sweep_all.c` + `egg_apply_all.py` | 27 functions opened | Method validated |
+| 19-22 | 519,993 table combinations | `gen_keys.py` + `keytest.c` | 0 | Rejected |
+| 23 | Trace the call chain backwards | `upchain.py`, `cx.py` | 2 entry points | - |
+| 24, 25 | Zero key / indirect write | `zk.py`, `xr3.py` | Failed | Rejected |
+| 26, 27 | Static egg-mask derivation / speakeasy | `egg_try.py`, `egg_try_all.py`, `emu.py` | Masks derived; speakeasy stops at API resolution | Switch to real Windows |
+| 28 | Run only the layer-3 payload and read the key | BlobRunner + x32dbg | **Key obtained** (detection hypothesis rejected) | **Success 🔑** |
+| 29 | Eggs inside region ② based on s9 | `egg_try_s9.py` | Constants failed; a sweep on the locked file cannot work → restarted | Partial |
+| 30 | Region ② contains code that opens further regions | `mk3_s9.py` diff | **Regions A, B, C** | **Success** |
+| 31, 32 | A, B, C = primary + marker / fixed key once | `rtest.py`, `rtest2.py` | Failed | Rejected |
+| 33 | Primary key → fixed key | `rtest3.py` → `rapply.py` | **①, A, B, C opened** | **Success** |
+| 34 | Eggs inside regions were excluded because of `90×6` | modified `egg_prep_all.py` + sweep | **A, B, C, ② opened** | **Success** |
+| 35 | Search domain-related offsets | `xref8.py 3f20` | `ctx+0x3F20` used by `0x1b00`, region A | In progress |
+| 36 | Slot string = emulator output | `dom_dec.py` (unicorn) | Binary → layer 1 missing | Fixed |
+| 37 | Slot layer 1 = `0x1220` table ^ slot byte | `dom_dec3.py` | Found byte ^ `0x4c` → **64 Base64 strings** | **Success** |
+| 38 | Layer-3 key = `0x13b0` ^ any byte | `dom_dec4.py` | 0/64 | Rejected (layer 4 exists) |
+| 39, 40 | Known plaintext: layer 3/4 = table or pair ^ byte | `kp.py` | 0 | Rejected |
+| 41 | Trace callers of `0x28050` | Call and address search | Inside locked code | → #49 |
+| 42 | `0x13030` opened → new markers | `mk3_s11.py` diff | 4 new marker pairs | In progress |
+| 43 | Automatic opener v1 | `ropen.py` v1 | Only E; window for ① cut after the first call | Fixed |
+| 44 | v2: bound by previous 2nd call + try all marker pairs | `ropen.py` v2 | E, G; linear disassembly of ② desynced | Fixed |
+| 45 | v3: E8 rel32 pattern + aligned start | `ropen.py` v3 | `push 1` 9-10 instructions earlier | Fixed |
+| 46 | `push 1` window of 12 | `ropen.py` v3 | **E, F, G, H opened** | **Success** |
+| 47 | Brute-force D's missing key byte (256) | `ropen.py` v4 | **D opened** (`0x43`) | **Success** |
+| 48 | Eggs inside D-H (re-prepared on s12) | `~/s12w` | **E, G, H opened via constants** | **Success** |
+| 49 | `call 0x28050` in opened code | Call search (s14) | **Found in regions E and H**, uses key `ctx+0x3F3B` | **Success** |
+| 50 | Where `ctx+0x3F3B` is written | `xref8.py 3f3b` | Region H: 5 table dwords ^ runtime seed | Structure confirmed |
+| 51 | Assume layer-3 XOR byte `0xfa` | `cx.py 0x1110` | Uses a stack argument → confirmed | Confirmed |
+| 52 | Full 2³² seed search (slot 41 = `sednin.top`) | `seed_prep.py` + `seed.c` | **`0x80127ef0`** (04:44) | **Success 🎯** |
+| 53 | Decrypt all 64 with the seed | `dom_final.py 0x80127ef0` | **64/64 domains, slot 41 `sednin.top`** | **Success ✅** |
+| 54 | Real C2 string = `0x8750` call sites that are not slots | `realc2.py` | 0 due to missing `skipdata` → after fix, **`0x87e0` = `lWJMOnvR...==`** | **Success** |
+| 55 | Real C2 key = 33 combinations (R1) / region A key once (R2) / ctx and local key combinations (R3) / byte and dword brute force (R4) / cipher variants (R5) | `rc2.py`, `rc3.py` | All binary | Rejected → "input to a later stage" |
+| 56 | Second key where `ctx+0x298c` is processed next | `xref8.py 298c` | **Region H**: second-stage decryption with `0x12f0` ^ `0x86` → **`www[.]jts6831897[.]casa`** (R6), slot-6 swap confirmed | **Success 🏁** |
+| 57 | Public reporting and infrastructure check | ThreatFox, URLhaus, VT, web, prior research, ICANN WHOIS | Not reported / created 2026-07-06, Dynadot privacy | First in public sources, confidence 75-80 |
 
-## 다음 단계
-1. seed 탐색을 끝까지 돌려 해가 유일한지 확인
-2. ThreatFox 제보 (GitHub 공개 후 저장소 링크 첨부) + 필요 시 `abuse@dynadot.com` 신고
-3. 최종보고서·세미나 자료 반영 → GitHub 공개
-4. (보고서 보강용) 영역 D 내부 egg, 마커 `^0x0f0fc41f` 영역, 세 번째 영역(`0x266f0`)
+## Next Steps
+1. Run the seed search to completion to confirm the solution is unique
+2. ~~ThreatFox report~~ submitted 2026-11-26 21:09 UTC (pending review) + optional report to `abuse@dynadot.com`
+3. Update the final report and seminar slides
+4. (Optional) inner egg of region D, marker `^0x0f0fc41f` region, third region (`0x266f0`)

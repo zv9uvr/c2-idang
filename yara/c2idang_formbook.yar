@@ -1,16 +1,16 @@
 import "pe"
 
 /*
-  C2 IDAng — FormBook/XLoader (SemaphoreLine 로더 캠페인) YARA 룰
-  작성: 김나연
-  기준 샘플: 786169a79bb505773566b041070dee3bb1c6ea67385acfc63ecf989ce701c87a
-  구성:
-    A1  디스크 - 위장 앱(SemaphoreLine) 캠페인 식별
-    A2  디스크 - .NET 비트맵 픽셀 로더 기법 (범용)
-    B1  메모리 덤프 - 2겹째 네이티브 로더, 빌드 고유 상수
-    B2  메모리 덤프 - 2겹째 네이티브 로더, 구조 (범용 후보)
-    C1  메모리 - 복원 본체(stage 5), 빌드 고유 키 상수
-    C2  메모리 - 복원 본체(stage 5), egg 처리·키 테이블 구조 (범용 후보)
+  C2 IDAng - FormBook/XLoader (SemaphoreLine loader campaign) YARA rules
+  Author: Kim Nayeon (김나연)
+  Reference sample: 786169a79bb505773566b041070dee3bb1c6ea67385acfc63ecf989ce701c87a
+  Rules:
+    A1  Disk - campaign identification via the disguise app (SemaphoreLine)
+    A2  Disk - .NET bitmap-pixel loader technique (generic)
+    B1  Memory dump - layer-2 native loader, build-specific constants
+    B2  Memory dump - layer-2 native loader, structure (generic candidate)
+    C1  Memory - reconstructed payload (stage 5), build-specific key constants
+    C2  Memory - reconstructed payload (stage 5), egg handling and key-table structure (generic candidate)
 */
 
 rule C2IDAng_A1_SemaphoreLine_Loader
