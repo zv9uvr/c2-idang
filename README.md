@@ -1,4 +1,4 @@
-# C2 IDAng - Unpacking a Real XLoader (FormBook) 8.x Sample, Breaking Its Protection Layers, and Recovering C2
+# Unpacking a Real XLoader (FormBook) 8.x Sample, Breaking Its Protection Layers, and Recovering C2
 
 > Reference sample SHA256 `786169a79bb505773566b041070dee3bb1c6ea67385acfc63ecf989ce701c87a` (MalwareBazaar, 2026-10-01)
 > Author: Kim Nayeon · **English** | [한국어](README.ko.md)
