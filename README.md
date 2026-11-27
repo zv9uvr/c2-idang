@@ -3,7 +3,7 @@
 > Reference sample SHA256 `786169a79bb505773566b041070dee3bb1c6ea67385acfc63ecf989ce701c87a` (MalwareBazaar, 2026-10-01)
 > Author: Kim Nayeon · **English** | [한국어](README.ko.md)
 
-⚠️ **This repository contains no malware samples, memory dumps, or reconstructed payloads.** Only hashes are listed. The scripts are for reproducing the analysis and must only be used in an isolated lab environment.
+⚠️ **This repository contains no malware samples, memory dumps, or reconstructed payloads.** Only hashes are listed. The scripts are for reproducing the analysis and must only be used in an isolated lab environment. See [Safe Use · License](#15-safe-use--license).
 
 ---
 
@@ -17,9 +17,12 @@
 7. [Breaking Payload Protections: Strings · Eggs · Marker Regions](#7-breaking-payload-protections-strings--eggs--marker-regions)
 8. [C2 Communication](#8-c2-communication)
 9. [IOCs · YARA · Cross-Validation](#9-iocs--yara--cross-validation)
-10. [Comparison with Prior Research](#10-comparison-with-prior-research)
-11. [Reproduction · Repository Layout](#11-reproduction--repository-layout)
-12. [Limitations](#12-limitations)
+10. [MITRE ATT&CK Mapping](#10-mitre-attck-mapping)
+11. [Timeline](#11-timeline)
+12. [Comparison with Prior Research](#12-comparison-with-prior-research)
+13. [Reproduction · Repository Layout](#13-reproduction--repository-layout)
+14. [Limitations](#14-limitations)
+15. [Safe Use · License](#15-safe-use--license)
 
 ---
 
@@ -31,9 +34,9 @@
 | Payload protection | String encryption (175) · **eggs** (encrypted function bodies) · a chain of 10 **marker regions** · eggs nested inside regions · junk decoy function |
 | Anti-analysis | Immediate exit under Frida, non-standard process hollowing (auto-attach fails), crash even without a debugger, checks on execution path / computer name / user name / loaded DLLs, hash-based API resolution |
 | C2 | `http://<domain>/<4-char path>/` · 64 slots · POST `application/x-www-form-urlencoded` · **all 64 paths recovered** |
-| **Real C2** | **`www[.]jts6831897[.]casa`** - recovered by static decryption; not reported in public threat intel or prior research. WHOIS: registered 2026-07-06 (3 months before the campaign, privacy-protected) |
+| Real C2 (assessed) | `www[.]jts6831897[.]casa` - **high-confidence assessment based on static decryption; not observed in live traffic.** Evidence in [§8](#8-c2-communication) |
 | Decoy domains | Full 5-stage scheme recovered · **all 64 decrypted statically** (shared-key seed `0x80127ef0`) |
-| Detection | 6 YARA rules · 3/3 positives (2 not used for rule writing) · **0 false positives on 418,202 clean files** |
+| Detection | 6 YARA rules · disk rules 3/3 samples (2 not used for rule writing) · 0 hits on 418,202 clean files. Per-rule counts in [§9](#9-iocs--yara--cross-validation) |
 
 ## 2. Sample
 
@@ -180,7 +183,7 @@ flowchart LR
 
 ⚠️ These 64 are XLoader's **decoy list** and include **legitimate sites** such as `avianca.com`, `hola.com`, `tecmint.com` and `whatismyipaddress.com`. Do not block on domain alone; detect `domain + /4-char path/ + POST form-urlencoded` together.
 
-**Real C2**
+**Real C2 - high-confidence assessment (static decryption only)**
 
 ```mermaid
 flowchart LR
@@ -189,29 +192,101 @@ flowchart LR
     B -->|"Region H key<br/>0x12f0 table ^ 0x86"| C["www[.]jts6831897[.]casa"]
 ```
 
-- Region H substitutes this value for the decoy when the slot number equals 6 → actual request likely `hxxp://www[.]jts6831897[.]casa/jarc/`
-- Not present in public threat intel (ThreatFox, URLhaus, VirusTotal) or the prior research as of 2026-11-27. The prior-research build's real C2 was `www.minha.cc`
-- WHOIS: registered 2026-07-06 (3 months before the sample was first seen), updated 2026-09-04, Dynadot privacy service, name servers `dnsip.com`
-- ⚠️ Result of static decryption; live traffic was not observed
-- **Reported to ThreatFox** (2026-11-26 21:09 UTC): domain and URL, `botnet_cc` / `win.formbook` / confidence 75 - pending review
+Assessment: `www[.]jts6831897[.]casa` is **assessed with high confidence (ThreatFox confidence 75)** to be this build's real C2. It was **not observed in live traffic** and no server response was seen.
+
+| # | Evidence | Type |
+|---|---|---|
+| 1 | **Slot-6 substitution logic**: region H sets `ctx+0x24f4 = 6` (`0x6d2d`), and at `0x70f1` uses this decrypted string instead of the decoy when the slot number equals `ctx+0x24f4` → request URL likely `hxxp://www[.]jts6831897[.]casa/jarc/` (slot 6 path) | Code (static) |
+| 2 | **Decryption result**: two keys from two different regions (A then H) yield a clean 19-byte hostname that matches the length argument `0x13`; the reverse order or either key alone yields binary | Code (static) |
+| 3 | **Registration date**: created 2026-07-06, about 3 months before the sample was first seen (2026-10-01); updated 2026-09-04, just before the campaign; 1-year registration | WHOIS (ICANN lookup, 2026-11-27) |
+| 4 | **Live infrastructure**: at ThreatFox publication the domain resolved to hosting in AS134548 (DXTL-HK, Hong Kong) | ThreatFox enrichment |
+| 5 | **WHOIS privacy**: registrant, admin and tech contacts all hidden behind Dynadot Privacy Service; random-looking name on a low-cost TLD | WHOIS |
+| 6 | **Same mechanism in another build**: the prior-research build hides its real C2 (`www.minha.cc/36vc/`) the same way (separate string + two table keys) | Prior research |
+
+Not established: live C2 traffic, server behavior, attribution.
+
+**Public-intel status** (single reference point used throughout this repository): no record in ThreatFox, URLhaus, VirusTotal or web search when checked on 2026-11-26 ~20:10 UTC, before my report. I reported the domain and URL to ThreatFox on 2026-11-26 21:09 UTC (`botnet_cc`, `win.formbook`, confidence 75); after review it was **published on ThreatFox 2026-11-27 06:52 UTC as [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/) (domain) and [IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/) (URL)**. ThreatFox enrichment shows the domain resolving to hosting in **AS134548 (DXTL-HK, Hong Kong)**. The prior-research build's real C2 was `www.minha.cc`.
 
 ## 9. IOCs · YARA · Cross-Validation
 
 - Full IOCs: [`ioc/IOC.md`](ioc/IOC.md) - hashes, distribution name, disguise app/GUID, packing structure, hollowing, injection targets, theft paths, C2 structure/paths, code constants (imphash excluded: it is a generic .NET value)
 - YARA: [`yara/c2idang_formbook.yar`](yara/c2idang_formbook.yar)
 
-| Rule | Target | Basis | Positives | False positives |
-|---|---|---|---|---|
-| A1 SemaphoreLine_Loader | Disk | ≥3 of disguise-app strings, GUID, … | 3/3 | 0 |
-| A2 DotNet_Bitmap_Pixel_Loader | Disk | .NET EXE + Bitmap pixels + reflection APIs | 3/3 | 0 (4 MS framework DLLs before the fix → EXE-only condition added) |
-| B1 Stage4_BuildConstants | Memory dump | Key constants, `6B33h`, `43000h`, `+2E120h` | 1/1 | 0 |
-| B2 Stage4_Structure | Memory dump | Executable code inside the MZ header + XOR stub | 1/1 | 0 |
-| C1 Stage5_BuildKeys | Memory | String/egg key constants, cipher parameters | 9/9 | 0 |
-| C2 Stage5_Egg_Structure | Memory | Egg NOP patch, 5-dword key table pattern | 9/9 | 0 |
+**Per-rule results** (file-level hits; `yara -r`)
 
-Negative set: 417,188 clean REMnux files + 1,014 clean Windows .NET files = **418,202**. Two of the three disk positives are same-campaign samples that were not used to write the rules.
+| Rule | Target | Positive set | Detected / samples | Clean set 1: REMnux | Clean set 2: Windows .NET |
+|---|---|---|---|---|---|
+| A1 SemaphoreLine_Loader | Disk | Campaign samples (1 reference + 2 not used for writing) | **3 / 3** | 0 / 417,188 | 0 / 1,014 |
+| A2 DotNet_Bitmap_Pixel_Loader | Disk | Same 3 campaign samples | **3 / 3** | 0 / 417,188 | 0 / 1,014 (4 / 1,014 before the EXE-only fix) |
+| B1 Stage4_BuildConstants | Memory dump | Layer-2 loader dump `400000.exe` | **1 / 1** | 0 / 417,188 | 0 / 1,014 |
+| B2 Stage4_Structure | Memory dump | Same dump | **1 / 1** | 0 / 417,188 | 0 / 1,014 |
+| C1 Stage5_BuildKeys | Memory | `stage5.bin` + 8 egg-decryption intermediates of the same build | **9 / 9** | 0 / 417,188 | 0 / 1,014 |
+| C2 Stage5_Egg_Structure | Memory | Same 9 images | **9 / 9** | 0 / 417,188 | 0 / 1,014 |
 
-## 10. Comparison with Prior Research
+**Where the sets come from**
+
+| Set | Source | Size |
+|---|---|---|
+| Disk positives | MalwareBazaar: reference sample `786169a7…c87a` + two same-campaign samples `3bb89c9e…c16c` and `4cbe6995…61f3` (shared disguise app, GUID and pixel-loader APIs; **not used to write the rules**) | 3 |
+| Memory positives | Produced in this analysis from the reference sample: pe-sieve dump of the child process, reconstructed payload and its intermediates | 1 + 9 |
+| Clean set 1 | Every file on the REMnux analysis VM (VM2) except the analysis working folders; includes about 6,900 PE files | 417,188 |
+| Clean set 2 | Clean FLARE-VM snapshot taken before any sample was introduced: `C:\Windows\Microsoft.NET\assembly` + `C:\Windows\Microsoft.NET\Framework\v4.0.30319` | 1,014 |
+
+Caveats: memory positives all come from **one build**, so B/C results show the rules match this build, not that they generalize. Neither clean set represents a typical user PC with third-party .NET applications.
+
+## 10. MITRE ATT&CK Mapping
+
+Evidence: **Observed** = seen while executing the sample · **Static** = found in decrypted code or strings, not executed · **Inferred** = from the lure or distribution context only.
+
+| Tactic | Technique | Evidence | Basis |
+|---|---|---|---|
+| Initial Access | T1566.001 Phishing: Spearphishing Attachment | Inferred | Shipping-themed lure `mv TOI CHALLENGER SHIP INFORMATION.com.exe` |
+| Execution | T1204.002 User Execution: Malicious File | Inferred | Requires the victim to open the lure |
+| Execution | T1106 Native API | Static | Direct ntdll calls resolved by hash |
+| Persistence | T1547.001 Registry Run Keys / Startup Folder | Static (strings only) | `\CurrentVersion\Run` path strings; not confirmed by execution |
+| Defense Evasion | T1036.007 Masquerading: Double File Extension | Observed | `.com.exe` |
+| Defense Evasion | T1027.002 Software Packing | Observed + Static | .NET Reactor, 3-layer crypter, double RC4 |
+| Defense Evasion | T1027.003 Steganography | Static | Next stage rebuilt from Bitmap pixels |
+| Defense Evasion | T1027.007 Dynamic API Resolution | Static | Hash-based API resolution, 0 imports |
+| Defense Evasion | T1027.009 Embedded Payloads | Static | Encrypted payload inside the layer-2 loader |
+| Defense Evasion | T1140 Deobfuscate/Decode Files or Information | Static | String decryption, eggs, marker regions |
+| Defense Evasion | T1620 Reflective Code Loading | Observed + Static | Assembly loaded in memory; reflective native loader (`MZER` + `call $+5`) |
+| Defense Evasion | T1055.012 Process Injection: Process Hollowing | Observed | `VirtualAllocEx` → `WriteProcessMemory` → `SetThreadContext` → `ResumeThread` |
+| Defense Evasion | T1497.001 Virtualization/Sandbox Evasion: System Checks | Static | Computer name, `USERNAME` hash, loaded-DLL hash checks |
+| Defense Evasion | T1622 Debugger Evasion | Observed (indirect) | Self-terminates under Frida instrumentation; needed ScyllaHide under x32dbg. The exact check was not identified |
+| Discovery | T1082 System Information Discovery | Static | Computer name and user name collected for checks |
+| Credential Access | T1555.003 Credentials from Web Browsers | Static (strings only) | `\logins.json`, `nss3.dll`, `sqlite3.dll` |
+| Credential Access | T1555.004 Windows Credential Manager | Static (strings only) | `vaultcli.dll` |
+| Credential Access | T1552.002 Credentials in Registry | Static (strings only) | Outlook profile registry paths |
+| Command and Control | T1071.001 Application Layer Protocol: Web Protocols | Static | HTTP POST/GET over raw sockets and WinINet |
+| Command and Control | T1132.001 Data Encoding: Standard Encoding | Static | Base64 encoder/decoder used in the C2 path |
+| Exfiltration | T1041 Exfiltration Over C2 Channel | Static | Stolen data sent as `application/x-www-form-urlencoded` POST |
+
+Decoy C2 list (64 entries mixing real C2 with legitimate sites) has no exact ATT&CK technique; it is described in §8.
+
+## 11. Timeline
+
+All times UTC (KST = UTC+9).
+
+| Date (UTC) | Event | Source |
+|---|---|---|
+| 2026-07-06 13:19 | Real C2 domain registered (Dynadot, privacy service) | WHOIS |
+| 2026-09-04 13:19 | Domain record updated | WHOIS |
+| 2026-10-01 | Reference sample first seen | MalwareBazaar |
+| 2026-10-02 | Analysis started: sample acquired, hash verified, first unpacking | This project |
+| 2026-10-12 | Prior-research sample (`0404070c…`, same reporter and lure theme) first seen | Weirdlogic/xloader-static |
+| 2026-11-04 | Payload (`stage5.bin`) reconstructed statically | This project |
+| 2026-11-23 | Eggs and C2 decoder opened, 64 paths recovered, YARA rules and cross-validation | This project |
+| 2026-11-26 17:58 | Primary region key extracted by partial execution | This project |
+| 2026-11-26 19:44 | Shared-key seed found → 64 decoy domains | This project |
+| 2026-11-26 ~20:00 | Real C2 decrypted | This project |
+| 2026-11-26 ~20:10 | Public-intel check: no record in ThreatFox, URLhaus, VirusTotal or web search | This project |
+| 2026-11-26 21:09 / 21:11 | Domain and URL reported to ThreatFox | ThreatFox |
+| 2026-11-26 ~21:40 | This repository published | GitHub |
+| 2026-11-26 ~21:50 | Abuse report filed with the registrar (Dynadot) | Dynadot |
+| 2026-11-27 06:52 | ThreatFox entries published after review (IOC 2054533, 2054534; AS134548, HK) | ThreatFox |
+
+## 12. Comparison with Prior Research
 
 Prior research: Weirdlogic, *xloader-static* - https://github.com/Weirdlogic/xloader-static (sample from 2026-10-12, same reporter, same ship-themed lure)
 
@@ -228,11 +303,16 @@ Prior research: Weirdlogic, *xloader-static* - https://github.com/Weirdlogic/xlo
 - Taken from prior research: the 5-stage chain and the **structure** of eggs, marker regions and domain keys
 - Done independently: every key and constant, the marker-base search, joint egg search and static mask derivation, automatic opener parsing (`ropen.py`), primary-key extraction by partial execution, the 64 paths and the domain scheme, YARA and cross-validation
 
-## 11. Reproduction · Repository Layout
+## 13. Reproduction · Repository Layout
+
+Step-by-step instructions, requirements, input hashes and the exact script order are in **[REPRODUCE.md](REPRODUCE.md)**.
 
 ```
 c2-idang/
 ├── README.md / README.ko.md                  # English / Korean
+├── REPRODUCE.md / REPRODUCE.ko.md            # how to reproduce, step by step
+├── requirements.txt                          # Python dependencies
+├── LICENSE                                   # MIT + safe-use notice
 ├── docs/domain_recovery_log.md / .ko.md     # full hypothesis → result → next-hypothesis log
 ├── docs/dynamic_key_extraction.md / .ko.md  # dynamic primary-key extraction with BlobRunner + x32dbg
 ├── ioc/IOC.md / IOC.ko.md
@@ -245,29 +325,21 @@ c2-idang/
     └── util/       cx.py · xref8.py · disf8.py · upchain.py
 ```
 
-```bash
-# 1) Eggs (the payload dump is not included in this repository)
-python3 scripts/1_egg/egg_prep_all.py s7.bin
-gcc -O2 -fopenmp -o sweep_all scripts/1_egg/sweep_all.c && ./sweep_all > sweep_all.txt
-python3 scripts/1_egg/egg_apply_all.py
-
-# 2) Marker regions, automatically
-python3 scripts/2_region/ropen.py s11.bin s12.bin
-
-# 3) Domains
-python3 scripts/3_domain/dom_dec3.py           # stages 1–3
-python3 scripts/3_domain/seed_prep.py && gcc -O2 -fopenmp -o seed scripts/3_domain/seed.c && ./seed
-python3 scripts/3_domain/dom_final.py <seed>
-
-# 4) Real C2
-python3 scripts/4_realc2/realc2.py   # decrypt non-slot string candidates
-python3 scripts/4_realc2/rc3.py      # two-stage decrypt: region A key -> region H key
-```
-
-## 12. Limitations
+## 14. Limitations
 
 - The code that writes the primary region key `ctx+0x374` was not found statically → extracted dynamically, then verified statically
 - Live C2 traffic was never observed (every execution environment crashed before networking)
-- The real C2 is confirmed only by static decryption + WHOIS; live traffic was not observed
+- The real C2 is a high-confidence assessment from static decryption + WHOIS only; no live traffic or server response was observed
+- Scripts are research-grade: fixed file names, one flat working directory, and some steps chain into each other with `exec` (see REPRODUCE.md)
+- Scripts for the earliest steps (layer-2 decryption, first egg round) are not yet included; their keys and constants are documented in §6-7
 - Structural rules B2/C2 are untested on other builds, A2 is untested on other families, and false-positive rates on third-party .NET apps on ordinary user PCs were not measured
 - The egg inside region D, the region with marker `^0x0f0fc41f`, and the third region (`0x266f0`) remain encrypted
+
+## 15. Safe Use · License
+
+- **No live samples here.** Get the sample from MalwareBazaar by its SHA256 only if you have a legitimate reason and an isolated lab.
+- Run the sample, dumps and scripts only inside an isolated VM with no internet access and with snapshots. Never run them on a host or production machine.
+- **Do not connect to, scan or attack the C2 or any decoy domain.** IOCs are written defanged (`[.]`, `hxxp`); keep them defanged when you share them.
+- Some decoy domains are legitimate websites. Do not block domains from the decoy list on their own.
+- These scripts only decrypt and analyze; they contain no infection, propagation or C2 server code.
+- Code and documentation are released under the [MIT License](LICENSE). The author is not responsible for misuse.

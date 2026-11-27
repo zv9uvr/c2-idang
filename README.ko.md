@@ -3,7 +3,7 @@
 > 기준 샘플 SHA256 `786169a79bb505773566b041070dee3bb1c6ea67385acfc63ecf989ce701c87a` (MalwareBazaar, 2026-10-01)
 > 작성: 김나연 · [English](README.md) | **한국어**
 
-⚠️ **이 저장소에는 악성코드 원본·메모리 덤프·복원 본체가 없습니다.** 해시만 기재합니다. 스크립트는 분석 재현용이며, 격리된 분석 환경에서만 사용하세요.
+⚠️ **이 저장소에는 악성코드 원본·메모리 덤프·복원 본체가 없습니다.** 해시만 기재합니다. 스크립트는 분석 재현용이며, 격리된 분석 환경에서만 사용하세요. [안전 사용 · 라이선스](#15-안전-사용--라이선스) 참고.
 
 ---
 
@@ -17,9 +17,12 @@
 7. [본체 보호 해제: 문자열 · egg · 마커 영역](#7-본체-보호-해제-문자열--egg--마커-영역)
 8. [C2 통신 구조](#8-c2-통신-구조)
 9. [IOC · YARA · 교차검증](#9-ioc--yara--교차검증)
-10. [선행연구와의 비교](#10-선행연구와의-비교)
-11. [재현 방법 · 저장소 구조](#11-재현-방법--저장소-구조)
-12. [한계](#12-한계)
+10. [MITRE ATT&CK 매핑](#10-mitre-attck-매핑)
+11. [타임라인](#11-타임라인)
+12. [선행연구와의 비교](#12-선행연구와의-비교)
+13. [재현 방법 · 저장소 구조](#13-재현-방법--저장소-구조)
+14. [한계](#14-한계)
+15. [안전 사용 · 라이선스](#15-안전-사용--라이선스)
 
 ---
 
@@ -31,9 +34,9 @@
 | 본체 보호 | 문자열 암호화(175개) · **egg**(함수 본문 암호화) · **마커 영역** 10개 사슬 · 영역 안 egg(2중) · junk 미끼 함수 |
 | 안티분석 | Frida 즉시 종료, 비표준 할로잉(자동 attach 실패), 무디버거 실행에서도 크래시, 실행 경로·컴퓨터 이름·사용자 이름·로드된 DLL 검사, 해시 기반 API 해석 |
 | C2 | `http://<도메인>/<4글자 경로>/` · 64개 슬롯 · POST `application/x-www-form-urlencoded` · **경로 64개 복원** |
-| **진짜 C2** | **`www[.]jts6831897[.]casa`** - 정적 복호화로 복원, 공개 위협 인텔·선행연구 미보고. WHOIS 등록 2026-07-06(캠페인 3개월 전, 신원 비공개) |
+| 진짜 C2 (추정) | `www[.]jts6831897[.]casa` - **정적 복호화 기반 고신뢰 추정, 실제 통신은 관측하지 못함.** 근거는 [8장](#8-c2-통신-구조) |
 | 미끼 도메인 | 5단계 중첩 암호화 전체 복원 · **64개 정적 복호화 완료** (공유 키 seed `0x80127ef0`) |
-| 탐지 | YARA 6종 · 양성 3/3(2개는 룰 작성에 미사용) · 정상 파일 **418,202개 오탐 0** |
+| 탐지 | YARA 6종 · 디스크 룰 샘플 3/3 탐지(2개는 룰 작성에 미사용) · 정상 파일 418,202개에서 탐지 0. 룰별 수치는 [9장](#9-ioc--yara--교차검증) |
 
 ## 2. 샘플 정보
 
@@ -180,7 +183,7 @@ flowchart LR
 
 ⚠️ 이 64개는 XLoader의 **미끼(decoy) 목록**이며 `avianca.com`, `hola.com`, `tecmint.com`, `whatismyipaddress.com` 같은 **정상 사이트가 섞여 있다.** 도메인만으로 차단하지 말고 `도메인 + /4글자 경로/ + POST form-urlencoded` 조합으로 탐지할 것.
 
-**진짜 C2**
+**진짜 C2 - 정적 복호화 기반 고신뢰 추정**
 
 ```mermaid
 flowchart LR
@@ -189,29 +192,101 @@ flowchart LR
     B -->|"영역 H 키<br/>0x12f0 테이블 ^ 0x86"| C["www[.]jts6831897[.]casa"]
 ```
 
-- 영역 H가 슬롯 번호 == 6일 때 미끼 도메인 대신 이 값을 사용 → 실제 접속은 `hxxp://www[.]jts6831897[.]casa/jarc/`로 추정
-- 공개 위협 인텔(ThreatFox, URLhaus, VirusTotal)과 선행연구 어디에도 없음 (2026-11-27 기준). 선행연구 빌드의 진짜 C2는 `www.minha.cc`
-- WHOIS: 2026-07-06 등록(샘플 최초 발견 3개월 전), 2026-09-04 수정, Dynadot 프라이버시 보호, 네임서버 `dnsip.com`
-- ⚠️ 정적 복호화 결과이며 실제 통신은 관측하지 못함
-- **ThreatFox 제보** (2026-11-27 06:09 KST): domain·url 2건, `botnet_cc` / `win.formbook` / 신뢰도 75 - 운영진 검토 중
+판단: `www[.]jts6831897[.]casa`는 이 빌드의 진짜 C2로 **고신뢰 추정**한다(ThreatFox 신뢰도 75). **실제 통신은 관측하지 못했고** 서버 응답도 보지 못했다.
+
+| # | 근거 | 종류 |
+|---|---|---|
+| 1 | **6번 슬롯 치환 로직**: 영역 H가 `0x6d2d`에서 `ctx+0x24f4 = 6`으로 두고, `0x70f1`에서 슬롯 번호가 `ctx+0x24f4`와 같으면 미끼 대신 이 복호화 값을 쓴다 → 실제 요청 URL은 `hxxp://www[.]jts6831897[.]casa/jarc/`(6번 경로)로 추정 | 코드 (정적) |
+| 2 | **복호화 결과**: 서로 다른 영역(A → H)의 키 2개로 풀면 길이 인자 `0x13`과 맞는 19바이트 호스트 이름이 깨끗하게 나온다. 순서를 바꾸거나 키 하나만 쓰면 바이너리 | 코드 (정적) |
+| 3 | **등록일**: 2026-07-06 등록, 샘플 최초 발견(2026-10-01)보다 약 3개월 전. 2026-09-04 캠페인 직전 수정, 1년만 등록 | WHOIS (ICANN, 2026-11-27 조회) |
+| 4 | **살아 있는 인프라**: ThreatFox 공개 시점에 도메인이 AS134548(DXTL-HK, 홍콩) 호스팅으로 연결돼 있었음 | ThreatFox 자동 조회 |
+| 5 | **WHOIS 프라이버시 보호**: 등록자·관리자·기술 연락처 모두 Dynadot Privacy Service로 가림. 무작위 같은 이름, 저가 TLD | WHOIS |
+| 6 | **다른 빌드도 같은 방식**: 선행연구 빌드도 진짜 C2(`www.minha.cc/36vc/`)를 같은 방식(별도 문자열 + 테이블 키 2개)으로 숨김 | 선행연구 |
+
+확인하지 못한 것: 실제 C2 통신, 서버 동작, 공격 주체.
+
+**공개 인텔 현황** (저장소 전체에서 이 기준 하나만 사용): 내가 제보하기 전인 2026-11-27 05:10 KST(2026-11-26 ~20:10 UTC) 확인 기준 ThreatFox·URLhaus·VirusTotal·웹 검색에 기록 없음. 2026-11-27 06:09 KST(2026-11-26 21:09 UTC)에 domain·URL을 ThreatFox에 제보(`botnet_cc`, `win.formbook`, 신뢰도 75), **ThreatFox 검토 후 2026-11-27 15:52 KST 공개, [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/)(domain)·[IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/)(URL)**. ThreatFox 자동 조회 결과 도메인은 **AS134548 (DXTL-HK, 홍콩)** 호스팅으로 연결돼 있었다. 선행연구 빌드의 진짜 C2는 `www.minha.cc`
 
 ## 9. IOC · YARA · 교차검증
 
 - IOC 전체: [`ioc/IOC.ko.md`](ioc/IOC.ko.md) - 해시, 유포명, 위장 앱·GUID, 패킹 구조, 할로잉, 주입 대상, 탈취 경로, C2 구조·경로, 코드 상수 (imphash는 .NET 공통값이라 제외)
 - YARA: [`yara/c2idang_formbook.yar`](yara/c2idang_formbook.yar)
 
-| 룰 | 대상 | 근거 | 양성 | 오탐 |
-|---|---|---|---|---|
-| A1 SemaphoreLine_Loader | 디스크 | 위장 앱 문자열·GUID 등 3개 이상 | 3/3 | 0 |
-| A2 DotNet_Bitmap_Pixel_Loader | 디스크 | .NET EXE + 비트맵 픽셀 + 리플렉션 API | 3/3 | 0 (개선 전 MS 프레임워크 DLL 4건 → EXE 조건 추가) |
-| B1 Stage4_BuildConstants | 메모리 덤프 | 키 상수·`6B33h`·`43000h`·`+2E120h` | 1/1 | 0 |
-| B2 Stage4_Structure | 메모리 덤프 | MZ 헤더 안 실행 코드 + XOR 스텁 | 1/1 | 0 |
-| C1 Stage5_BuildKeys | 메모리 | 문자열·egg 키 상수, 암호 파라미터 | 9/9 | 0 |
-| C2 Stage5_Egg_Structure | 메모리 | egg NOP 패치, 5-dword 키 테이블 패턴 | 9/9 | 0 |
+**룰별 결과** (파일 단위 탐지, `yara -r`)
 
-음성 집합: REMnux 정상 파일 417,188개 + Windows 정상 .NET 1,014개 = **418,202개**. 디스크 양성 3개 중 2개는 룰 작성에 쓰지 않은 같은 캠페인 샘플.
+| 룰 | 대상 | 양성 세트 | 탐지 / 샘플 수 | 정상 세트 1: REMnux | 정상 세트 2: Windows .NET |
+|---|---|---|---|---|---|
+| A1 SemaphoreLine_Loader | 디스크 | 캠페인 샘플 (기준 1 + 룰 작성에 안 쓴 2) | **3 / 3** | 0 / 417,188 | 0 / 1,014 |
+| A2 DotNet_Bitmap_Pixel_Loader | 디스크 | 같은 캠페인 샘플 3개 | **3 / 3** | 0 / 417,188 | 0 / 1,014 (EXE 조건 추가 전 4 / 1,014) |
+| B1 Stage4_BuildConstants | 메모리 덤프 | 2겹 로더 덤프 `400000.exe` | **1 / 1** | 0 / 417,188 | 0 / 1,014 |
+| B2 Stage4_Structure | 메모리 덤프 | 같은 덤프 | **1 / 1** | 0 / 417,188 | 0 / 1,014 |
+| C1 Stage5_BuildKeys | 메모리 | `stage5.bin` + 같은 빌드의 egg 복호화 단계별 이미지 8개 | **9 / 9** | 0 / 417,188 | 0 / 1,014 |
+| C2 Stage5_Egg_Structure | 메모리 | 같은 이미지 9개 | **9 / 9** | 0 / 417,188 | 0 / 1,014 |
 
-## 10. 선행연구와의 비교
+**세트 출처**
+
+| 세트 | 출처 | 개수 |
+|---|---|---|
+| 디스크 양성 | MalwareBazaar: 기준 샘플 `786169a7…c87a` + 같은 캠페인 샘플 `3bb89c9e…c16c`, `4cbe6995…61f3` (위장 앱·GUID·픽셀 로더 API 공유, **룰 작성에 사용 안 함**) | 3 |
+| 메모리 양성 | 기준 샘플에서 이번 분석으로 만든 것: pe-sieve 자식 프로세스 덤프, 복원 본체와 단계별 이미지 | 1 + 9 |
+| 정상 세트 1 | REMnux 분석 VM(VM2)의 분석 작업 폴더를 뺀 모든 파일, PE 약 6,900개 포함 | 417,188 |
+| 정상 세트 2 | 샘플을 넣기 전 깨끗한 FLARE-VM 스냅샷의 `C:\Windows\Microsoft.NET\assembly` + `C:\Windows\Microsoft.NET\Framework\v4.0.30319` | 1,014 |
+
+주의: 메모리 양성은 모두 **한 빌드**에서 나온 것이라, B·C 결과는 "이 빌드에 맞는다"는 뜻이지 다른 빌드에도 통한다는 뜻은 아니다. 두 정상 세트 모두 서드파티 .NET 앱이 깔린 일반 사용자 PC를 대표하지 않는다.
+
+## 10. MITRE ATT&CK 매핑
+
+근거 수준: **관측** = 샘플 실행 중 직접 봄 · **정적** = 복호화한 코드·문자열에서 확인, 실행으로 확인 안 함 · **추정** = 미끼·유포 정황만으로 판단
+
+| 전술 | 기법 | 근거 수준 | 근거 |
+|---|---|---|---|
+| Initial Access | T1566.001 Spearphishing Attachment | 추정 | 해운 테마 미끼 `mv TOI CHALLENGER SHIP INFORMATION.com.exe` |
+| Execution | T1204.002 User Execution: Malicious File | 추정 | 피해자가 미끼를 열어야 실행 |
+| Execution | T1106 Native API | 정적 | 해시로 해석한 ntdll 직접 호출 |
+| Persistence | T1547.001 Registry Run Keys / Startup Folder | 정적 (문자열만) | `\CurrentVersion\Run` 경로 문자열, 실행으로 확인 안 함 |
+| Defense Evasion | T1036.007 Double File Extension | 관측 | `.com.exe` |
+| Defense Evasion | T1027.002 Software Packing | 관측 + 정적 | .NET Reactor, 3겹 크립터, 2중 RC4 |
+| Defense Evasion | T1027.003 Steganography | 정적 | 비트맵 픽셀에서 다음 단계 복원 |
+| Defense Evasion | T1027.007 Dynamic API Resolution | 정적 | 해시 기반 API 해석, import 0개 |
+| Defense Evasion | T1027.009 Embedded Payloads | 정적 | 2겹 로더 안의 암호화된 본체 |
+| Defense Evasion | T1140 Deobfuscate/Decode Files or Information | 정적 | 문자열 복호화, egg, 마커 영역 |
+| Defense Evasion | T1620 Reflective Code Loading | 관측 + 정적 | 메모리 어셈블리 로드, 반사형 네이티브 로더(`MZER` + `call $+5`) |
+| Defense Evasion | T1055.012 Process Hollowing | 관측 | `VirtualAllocEx` → `WriteProcessMemory` → `SetThreadContext` → `ResumeThread` |
+| Defense Evasion | T1497.001 Virtualization/Sandbox Evasion: System Checks | 정적 | 컴퓨터 이름, `USERNAME` 해시, 로드된 DLL 해시 검사 |
+| Defense Evasion | T1622 Debugger Evasion | 관측 (간접) | Frida 계측 시 자가 종료, x32dbg는 ScyllaHide가 필요했음. 정확한 검사 코드는 특정하지 못함 |
+| Discovery | T1082 System Information Discovery | 정적 | 검사용으로 컴퓨터 이름·사용자 이름 수집 |
+| Credential Access | T1555.003 Credentials from Web Browsers | 정적 (문자열만) | `\logins.json`, `nss3.dll`, `sqlite3.dll` |
+| Credential Access | T1555.004 Windows Credential Manager | 정적 (문자열만) | `vaultcli.dll` |
+| Credential Access | T1552.002 Credentials in Registry | 정적 (문자열만) | Outlook 프로필 레지스트리 경로 |
+| Command and Control | T1071.001 Web Protocols | 정적 | 원시 소켓·WinINet HTTP POST/GET |
+| Command and Control | T1132.001 Standard Encoding | 정적 | C2 경로의 Base64 인코더·디코더 |
+| Exfiltration | T1041 Exfiltration Over C2 Channel | 정적 | 탈취 데이터를 `application/x-www-form-urlencoded` POST로 전송 |
+
+진짜 C2를 정상 사이트와 섞은 미끼 64개 목록은 딱 맞는 ATT&CK 기법이 없어 8장에 따로 설명했다.
+
+## 11. 타임라인
+
+시각은 KST (UTC+9).
+
+| 날짜 (KST) | 사건 | 출처 |
+|---|---|---|
+| 2026-07-06 22:19 | 진짜 C2 도메인 등록 (Dynadot, 프라이버시 보호) | WHOIS |
+| 2026-09-04 22:19 | 도메인 정보 수정 | WHOIS |
+| 2026-10-01 | 기준 샘플 최초 발견 | MalwareBazaar |
+| 2026-10-02 | 분석 시작: 샘플 확보·해시 검증·1차 언패킹 | 이 프로젝트 |
+| 2026-10-12 | 선행연구 샘플(`0404070c…`, 같은 제보자·같은 미끼 테마) 최초 발견 | Weirdlogic/xloader-static |
+| 2026-11-04 | 본체(`stage5.bin`) 정적 복원 | 이 프로젝트 |
+| 2026-11-23 | egg·C2 디코더 해제, 경로 64개 복원, YARA 작성·교차검증 | 이 프로젝트 |
+| 2026-11-27 02:58 | 부분 실행으로 1차 영역 키 추출 | 이 프로젝트 |
+| 2026-11-27 04:44 | 공유 키 seed 발견 → 미끼 도메인 64개 | 이 프로젝트 |
+| 2026-11-27 ~05:00 | 진짜 C2 복호화 | 이 프로젝트 |
+| 2026-11-27 ~05:10 | 공개 인텔 확인: ThreatFox·URLhaus·VirusTotal·웹 검색에 기록 없음 | 이 프로젝트 |
+| 2026-11-27 06:09 / 06:11 | ThreatFox에 domain·URL 제보 | ThreatFox |
+| 2026-11-27 ~06:40 | 이 저장소 공개 | GitHub |
+| 2026-11-27 ~06:50 | 도메인 등록업체(Dynadot)에 abuse 신고 | Dynadot |
+| 2026-11-27 15:52 | ThreatFox 검토 후 공개 (IOC 2054533, 2054534 / AS134548, HK) | ThreatFox |
+
+## 12. 선행연구와의 비교
 
 선행연구: Weirdlogic, *xloader-static* - https://github.com/Weirdlogic/xloader-static (2026-10-12 샘플, 같은 제보자·같은 선박 테마)
 
@@ -228,11 +303,16 @@ flowchart LR
 - 참고한 것: 5단계 체인 구조, egg·마커 영역·도메인 키의 **구조**
 - 직접 한 것: 모든 키·상수 복원, 마커 베이스 탐색법, egg 동시 탐색·정적 마스크 도출, 여는 코드 자동 해석(`ropen.py`), 1차 키 부분 실행 추출, 경로 64개·도메인 구조 복원, YARA·교차검증
 
-## 11. 재현 방법 · 저장소 구조
+## 13. 재현 방법 · 저장소 구조
+
+필요 환경, 입력 파일 해시, 스크립트 실행 순서는 **[REPRODUCE.ko.md](REPRODUCE.ko.md)** 에 단계별로 정리했다.
 
 ```
 c2-idang/
 ├── README.md / README.ko.md                  # 영어 / 한국어
+├── REPRODUCE.md / REPRODUCE.ko.md            # 단계별 재현 방법
+├── requirements.txt                          # Python 의존성
+├── LICENSE                                   # MIT + 안전 사용 고지
 ├── docs/domain_recovery_log.md / .ko.md     # 가설 → 결과 → 다음 가설 전체 기록
 ├── docs/dynamic_key_extraction.md / .ko.md  # BlobRunner + x32dbg로 1차 키 추출한 동적 분석 기록
 ├── ioc/IOC.md / IOC.ko.md
@@ -245,29 +325,21 @@ c2-idang/
     └── util/       cx.py · xref8.py · disf8.py · upchain.py
 ```
 
-```bash
-# 1) egg 해제 (본체 덤프는 저장소에 없음)
-python3 scripts/1_egg/egg_prep_all.py s7.bin
-gcc -O2 -fopenmp -o sweep_all scripts/1_egg/sweep_all.c && ./sweep_all > sweep_all.txt
-python3 scripts/1_egg/egg_apply_all.py
-
-# 2) 마커 영역 자동 해제
-python3 scripts/2_region/ropen.py s11.bin s12.bin
-
-# 3) 도메인
-python3 scripts/3_domain/dom_dec3.py           # 1~3단계
-python3 scripts/3_domain/seed_prep.py && gcc -O2 -fopenmp -o seed scripts/3_domain/seed.c && ./seed
-python3 scripts/3_domain/dom_final.py <seed>
-
-# 4) 진짜 C2
-python3 scripts/4_realc2/realc2.py   # 슬롯 외 문자열 후보 복호화
-python3 scripts/4_realc2/rc3.py      # 영역 A 키 → 영역 H 키 2단 복호
-```
-
-## 12. 한계
+## 14. 한계
 
 - 1차 영역 키 `ctx+0x374`를 쓰는 코드는 정적으로 찾지 못함 → 동적 추출 후 정적 검증
 - 동적 C2 통신은 관측하지 못함 (모든 실행 환경에서 네트워크 전에 크래시)
-- 진짜 C2는 정적 복호화 + WHOIS로만 확인, 실제 통신은 관측하지 못함
+- 진짜 C2는 정적 복호화 + WHOIS 기반 고신뢰 추정이며, 실제 통신이나 서버 응답은 관측하지 못함
+- 스크립트는 연구용이라 파일 이름이 고정돼 있고, 한 폴더에서 실행해야 하며, 일부는 `exec`로 서로를 불러 씀 (REPRODUCE.ko.md 참고)
+- 가장 앞 단계(2겹 복호화, 첫 egg 해제) 스크립트는 아직 저장소에 없음. 키·상수는 6·7장에 기록
 - B2·C2 구조 룰은 다른 빌드에서 미검증, A2는 다른 계열에서 미검증, 일반 사용자 PC의 서드파티 .NET 앱 오탐률은 미측정
 - 영역 D 내부 egg, 마커 `^0x0f0fc41f` 영역, 세 번째 영역(`0x266f0`)은 미해제
+
+## 15. 안전 사용 · 라이선스
+
+- **이 저장소에는 실제 샘플이 없다.** 정당한 목적과 격리된 실험 환경이 있을 때만 SHA256으로 MalwareBazaar에서 받을 것.
+- 샘플·덤프·스크립트는 인터넷이 끊긴 격리 VM에서 스냅샷을 두고 실행할 것. 호스트나 업무용 PC에서는 절대 실행하지 말 것.
+- **C2나 미끼 도메인에 접속·스캔·공격하지 말 것.** IOC는 `[.]`, `hxxp`로 무력화해 적었으니 공유할 때도 그대로 유지할 것.
+- 미끼 도메인 중 일부는 정상 사이트다. 미끼 목록의 도메인만으로 차단하지 말 것.
+- 스크립트는 복호화·분석만 하며 감염·전파·C2 서버 코드는 없다.
+- 코드와 문서는 [MIT 라이선스](LICENSE)로 공개한다. 오용에 대한 책임은 사용자에게 있다.

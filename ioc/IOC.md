@@ -15,7 +15,7 @@
 | Distribution name | `mv TOI CHALLENGER SHIP INFORMATION.com.exe` (double extension; lure aimed at the shipping industry using a real cargo vessel's name) | Sandbox |
 | File type | PE32 .NET, 854,016 bytes | Direct + Sandbox |
 | Reconstructed payload (stage 5) SHA256 | `ca7ad313d0f4cff457c9d1ea766b61c765e694028e22085da6a3c79ac3e55862` (0x43000 bytes, memory-only, never written to disk) | Direct |
-| **Real C2** | **`www[.]jts6831897[.]casa`** (swapped into slot 6 at runtime → likely `hxxp://www[.]jts6831897[.]casa/jarc/`) - static decryption; not reported in public threat intel (ThreatFox, URLhaus, VirusTotal) or prior research as of 2026-11-27 | Direct |
+| Real C2 (assessed) | `www[.]jts6831897[.]casa` (swapped into slot 6 at runtime → likely `hxxp://www[.]jts6831897[.]casa/jarc/`) - **high-confidence assessment from static decryption; not observed in live traffic.** Public-intel status: no record in ThreatFox, URLhaus, VirusTotal or web search when checked on 2026-11-26 ~20:10 UTC (before my report); reported to ThreatFox 2026-11-26 21:09 UTC, published on ThreatFox 2026-11-27 06:52 UTC as [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/) (domain) and [IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/) (URL); resolved to AS134548 (DXTL-HK, HK) at publication | Direct (static) |
 | Decoy domains | **All 64 decrypted** (shared-key seed `0x80127ef0`) - 57 listed in §7 after removing 7 legitimate sites | Direct |
 
 ## 2. Packing and Loaders
@@ -72,8 +72,8 @@
 | Registrant | Dynadot Privacy Service (identity hidden) |
 | Name servers | `ns1.dnsip.com`, `ns2.dnsip.com` |
 | Status | clientTransferProhibited, DNSSEC unsigned |
-| Assessment | Statically extracted value + actually registered + newly registered just before the campaign + privacy-protected + cheap TLD + meaningless name → **assessed as attacker infrastructure (confidence 75-80; live traffic not observed)** |
-| Reporting | Submitted to ThreatFox 2026-11-26 21:09 UTC (domain and URL, `botnet_cc` / `win.formbook` / confidence 75) |
+| Assessment | **High-confidence assessment, not confirmed by traffic** (ThreatFox confidence 75). Evidence: (1) slot-6 substitution logic in region H (`0x6d2d`, `0x70f1`); (2) two keys from two regions decrypt to a clean 19-byte hostname; (3) registered 2026-07-06, about 3 months before the sample was first seen; (4) WHOIS privacy service, random-looking name, cheap TLD. Not established: live traffic, server behavior, attribution |
+| Public-intel status | No record in ThreatFox, URLhaus, VirusTotal or web search when checked on 2026-11-26 ~20:10 UTC (before my report); reported to ThreatFox 2026-11-26 21:09 UTC, published on ThreatFox 2026-11-27 06:52 UTC as [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/) (domain) and [IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/) (URL); resolved to AS134548 (DXTL-HK, HK) at publication (domain and URL, `botnet_cc` / `win.formbook` / confidence 75) |
 
 ## 6-1. The 64 C2 URL Paths
 

@@ -3,7 +3,7 @@
 **English** | [한국어](domain_recovery_log.ko.md)
 
 ## ✅ Final Results
-- **Real C2: `www[.]jts6831897[.]casa`** (05:00) - static decryption; not reported in public threat intel or prior research; WHOIS created 2026-07-06 (3 months before the campaign, privacy-protected)
+- **Real C2 (high-confidence assessment): `www[.]jts6831897[.]casa`** (05:00) - static decryption only, not observed in live traffic; WHOIS created 2026-07-06 (3 months before the campaign, privacy-protected). Public-intel status: no record in ThreatFox, URLhaus, VirusTotal or web search when checked on 2026-11-26 ~20:10 UTC (before my report); reported to ThreatFox 2026-11-26 21:09 UTC, published on ThreatFox 2026-11-27 06:52 UTC as [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/) (domain) and [IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/) (URL)
 - **All 64 decoy domains decrypted statically** (04:45) - verified by slot 41 = `sednin.top`; shared-key seed `0x80127ef0`
 - Timeline: 01:00 start → 02:58 primary region key → 03:48 10 regions open → 03:52 shared-key structure → 04:44 seed → 04:45 64 decoys → 05:00 real C2 → 05:15 WHOIS check
 
@@ -23,7 +23,7 @@ File chain (VM2): `stage5.bin` (original, sha256 `ca7ad313d0f4cff4...`, 0x43000 
 6. **Domain decoder structure (03:20-03:52)** - `0x1b00` (decoder) only handles 3 layers and re-encodes to Base64 → found code in regions E and H that takes this result and does the final decryption with key `ctx+0x3F3B` → in region H, shared key = **5 table dwords ^ runtime seed**
 7. **Exhaustive seed search (03:54-04:44)** - known plaintext slot 41 = `sednin.top` (path and length match the prior-research build) gives a 10 B target keystream → full 2³² search in OpenMP C → `0x80127ef0`
 8. **Decrypting the 64 decoys (04:45)** - `dom_final.py 0x80127ef0` → all 64 are domains, slot 41 = `sednin.top`
-9. **Real C2 (04:51-05:00)** - decrypted every call site of string function `0x8750` that is not a slot → found a Base64 string at `0x87e0` → region A holds the first key (table and constants embedded in code), but the first stage alone gives binary → traced uses of `ctx+0x298c` → found the second key in region H → **`www[.]jts6831897[.]casa`**. Also confirmed that region H swaps it into slot 6
+9. **Real C2 (04:51-05:00)** - decrypted every call site of string function `0x8750` that is not a slot → found a Base64 string at `0x87e0` → region A holds the first key (table and constants embedded in code), but the first stage alone gives binary → traced uses of `ctx+0x298c` → found the second key in region H → **`www[.]jts6831897[.]casa`**. Also found the code in region H that swaps it into slot 6
 10. **Cross-checks (05:04-05:15)** - not found in ThreatFox, URLhaus, VirusTotal, the web or prior research; WHOIS created 2026-07-06 (Dynadot privacy, name servers `dnsip.com`)
 
 ---
@@ -93,7 +93,7 @@ slot n constant 24B ─(T1220^0x4c^slot byte)→ Base64 → decode ─(ctx+0x3F2
 - First stage alone gives binary → variants R1-R5 all failed → concluded "this is the input to a later stage" → `xref8.py 298c`
 - **Region H** `0x6e18-0x6e57`: `0x12f0` table ^ `0x86` → `ctx+0x24fc` → second-stage decryption with `0x14c00` → **`www[.]jts6831897[.]casa`**
 - Region H sets `ctx+0x24f4 = 6` at `0x6d2d`, and at `0x70f1` uses the real C2 when the slot number == 6 → URL likely `hxxp://www[.]jts6831897[.]casa/jarc/`
-- Cross-checks: absent from ThreatFox, URLhaus, VirusTotal, the web and prior research / WHOIS created 2026-07-06, updated 2026-09-04, Dynadot privacy, `dnsip.com` name servers → confidence 75-80
+- Cross-checks: absent from ThreatFox, URLhaus, VirusTotal, the web and prior research / WHOIS created 2026-07-06, updated 2026-09-04, Dynadot privacy, `dnsip.com` name servers → high-confidence assessment (confidence 75)
 
 ## Summary of This Session
 1. Found marker base `0xfee8405a` (own method)
@@ -103,7 +103,7 @@ slot n constant 24B ─(T1220^0x4c^slot byte)→ Base64 → decode ─(ctx+0x3F2
 5. **Primary key extracted dynamically and verified statically**
 6. **10 regions opened** (①, ②, A-H) + **automatic region opener `ropen.py`**
 7. **Recovered the 5-stage decoy scheme + exhaustive seed search → all 64 decrypted**
-8. **Recovered the real C2 `www[.]jts6831897[.]casa` - first in public sources**; WHOIS timing matches the campaign
+8. **Recovered the real C2 `www[.]jts6831897[.]casa` (high-confidence assessment) - first in public sources**; WHOIS timing matches the campaign
 9. Anti-analysis techniques
 
 | Function / location | Technique | When triggered |
@@ -168,11 +168,11 @@ slot n constant 24B ─(T1220^0x4c^slot byte)→ Base64 → decode ─(ctx+0x3F2
 | 53 | Decrypt all 64 with the seed | `dom_final.py 0x80127ef0` | **64/64 domains, slot 41 `sednin.top`** | **Success ✅** |
 | 54 | Real C2 string = `0x8750` call sites that are not slots | `realc2.py` | 0 due to missing `skipdata` → after fix, **`0x87e0` = `lWJMOnvR...==`** | **Success** |
 | 55 | Real C2 key = 33 combinations (R1) / region A key once (R2) / ctx and local key combinations (R3) / byte and dword brute force (R4) / cipher variants (R5) | `rc2.py`, `rc3.py` | All binary | Rejected → "input to a later stage" |
-| 56 | Second key where `ctx+0x298c` is processed next | `xref8.py 298c` | **Region H**: second-stage decryption with `0x12f0` ^ `0x86` → **`www[.]jts6831897[.]casa`** (R6), slot-6 swap confirmed | **Success 🏁** |
-| 57 | Public reporting and infrastructure check | ThreatFox, URLhaus, VT, web, prior research, ICANN WHOIS | Not reported / created 2026-07-06, Dynadot privacy | First in public sources, confidence 75-80 |
+| 56 | Second key where `ctx+0x298c` is processed next | `xref8.py 298c` | **Region H**: second-stage decryption with `0x12f0` ^ `0x86` → **`www[.]jts6831897[.]casa`** (R6), slot-6 swap logic found | **Success 🏁** |
+| 57 | Public reporting and infrastructure check | ThreatFox, URLhaus, VT, web, prior research, ICANN WHOIS | Not reported before my report / created 2026-07-06, Dynadot privacy | First in public sources; high-confidence assessment (confidence 75) |
 
 ## Next Steps
 1. Run the seed search to completion to confirm the solution is unique
-2. ~~ThreatFox report~~ submitted 2026-11-26 21:09 UTC (pending review) + optional report to `abuse@dynadot.com`
+2. ~~ThreatFox report~~ submitted 2026-11-26 21:09 UTC, published 2026-11-27 06:52 UTC (IOC 2054533, 2054534) + optional report to `abuse@dynadot.com`
 3. Update the final report and seminar slides
 4. (Optional) inner egg of region D, marker `^0x0f0fc41f` region, third region (`0x266f0`)

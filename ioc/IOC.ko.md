@@ -15,7 +15,7 @@
 | 유포 파일명 | `mv TOI CHALLENGER SHIP INFORMATION.com.exe` (이중 확장자, 실제 화물선 이름을 쓴 해운업계 대상 미끼) | 샌드박스 |
 | 파일 형식 | PE32 .NET, 854,016 bytes | 직접 + 샌드박스 |
 | 복원 본체(stage 5) SHA256 | `ca7ad313d0f4cff457c9d1ea766b61c765e694028e22085da6a3c79ac3e55862` (0x43000 bytes, 메모리 전용·디스크에 존재하지 않음) | 직접 |
-| **진짜 C2** | **`www[.]jts6831897[.]casa`** (실행 시 6번 슬롯에 끼워 접속 → `hxxp://www[.]jts6831897[.]casa/jarc/` 추정) - 정적 복호화, 공개 위협 인텔(ThreatFox·URLhaus·VirusTotal)·선행연구 미보고 (2026-11-27 기준) | 직접 |
+| 진짜 C2 (추정) | `www[.]jts6831897[.]casa` (실행 시 6번 슬롯에 끼워 접속 → `hxxp://www[.]jts6831897[.]casa/jarc/` 추정) - **정적 복호화 기반 고신뢰 추정, 실제 통신은 관측하지 못함.** 공개 인텔 현황: 내가 제보하기 전인 2026-11-27 05:10 KST 확인 기준 ThreatFox·URLhaus·VirusTotal·웹 검색에 기록 없음, 2026-11-27 06:09 KST ThreatFox 제보, ThreatFox 검토 후 2026-11-27 15:52 KST 공개, [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/)(domain)·[IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/)(URL), 공개 시점 AS134548(DXTL-HK, 홍콩)으로 연결 | 직접 (정적) |
 | 미끼 도메인 | **64개 전부 복호화 완료** (공유 키 seed `0x80127ef0`) - 정상 사이트 7개 제외 57개를 7절에 기재 | 직접 |
 
 ## 2. 패킹·로더
@@ -72,8 +72,8 @@
 | 등록자 | Dynadot Privacy Service (신원 비공개) |
 | 네임서버 | `ns1.dnsip.com`, `ns2.dnsip.com` |
 | 상태 | clientTransferProhibited, DNSSEC 미서명 |
-| 제보 | ThreatFox 2026-11-27 06:09 KST 제출 (domain·url, `botnet_cc` / `win.formbook` / 신뢰도 75) |
-| 판단 | 정적 추출 값 + 실제 등록·캠페인 직전 신규 등록·프라이버시 보호·저가 TLD·무의미한 이름 → **공격자 인프라로 판단 (신뢰도 75~80, 실제 통신은 미관측)** |
+| 공개 인텔 현황 | 내가 제보하기 전인 2026-11-27 05:10 KST 확인 기준 ThreatFox·URLhaus·VirusTotal·웹 검색에 기록 없음, 2026-11-27 06:09 KST ThreatFox 제보, ThreatFox 검토 후 2026-11-27 15:52 KST 공개, [IOC 2054533](https://threatfox.abuse.ch/ioc/2054533/)(domain)·[IOC 2054534](https://threatfox.abuse.ch/ioc/2054534/)(URL), 공개 시점 AS134548(DXTL-HK, 홍콩)으로 연결 (domain·url, `botnet_cc` / `win.formbook` / 신뢰도 75) |
+| 판단 | **고신뢰 추정, 통신으로 확인하지는 못함** (ThreatFox 신뢰도 75). 근거: ① 영역 H의 6번 슬롯 치환 로직(`0x6d2d`, `0x70f1`) ② 서로 다른 영역의 키 2개로 19바이트 호스트 이름이 깨끗하게 복호화됨 ③ 2026-07-06 등록, 샘플 최초 발견 약 3개월 전 ④ WHOIS 프라이버시 보호, 무작위 같은 이름, 저가 TLD. 확인하지 못한 것: 실제 통신, 서버 동작, 공격 주체 |
 
 ## 6-1. C2 URL 경로 64개
 
